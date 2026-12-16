@@ -1,0 +1,23 @@
+# Development cluster only. The development PostgreSQL (MaaS API keys, and the Eval Hub
+# database) runs in redhat-ods-applications, whose NetworkPolicy admits only OpenShift AI and
+# ingress namespaces. This policy additionally lets the Eval Hub server in maas-benchmarks
+# reach PostgreSQL. In the target environment Eval Hub uses its own PostgreSQL database.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: postgres-allow-evalhub
+  namespace: redhat-ods-applications
+spec:
+  podSelector:
+    matchLabels:
+      app: postgres
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: maas-benchmarks
+      ports:
+        - protocol: TCP
+          port: 5432

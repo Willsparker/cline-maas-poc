@@ -45,7 +45,7 @@ idempotent and free of secrets.
 - **Client:** Cline with the OpenAI Compatible provider, and an MCP tool server over Streamable
   HTTP.
 - **Optional guardrails:** a guarded model variant in MaaS, served through NeMo Guardrails with a
-  topic check that keeps conversations on development and IT operations topics.
+  topic check that keeps conversations on code transformation.
 
 ## Status
 
@@ -64,7 +64,7 @@ idempotent and free of secrets.
 | 09 Guardrails (optional) | [`manifests/09-guardrails/`](manifests/09-guardrails/) | Guarded model variant behind NeMo Guardrails topic moderation, next to the unguarded model | **drafted** |
 | Client samples | `clients/` | Cline provider settings, MCP server configuration | planned |
 | Runbooks | `docs/` | One runbook and test procedure per acceptance criterion | planned |
-| Usage export and showback | `scripts/` | Export and example showback (price per 1,000 tokens as parameter) | planned |
+| Usage export and showback | [`scripts/showback/`](scripts/showback/) | Usage export from the MaaS usage logs and example showback per cost center, user and model (price per 1,000 tokens as parameter, worked example at 1 EUR) | **drafted**, export tested on dev cluster |
 | Code transformation samples | [`samples/code-transformation/`](samples/code-transformation/) | Legacy PowerShell, netsh and Bash scripts to transform; Cline results for PS-1, SH-2 and SH-3 in [`transformed/`](samples/code-transformation/transformed/) | **drafted**, 3 of 10 transformed |
 | Network troubleshooting samples | [`samples/network-troubleshooting/`](samples/network-troubleshooting/) | Synthetic network logs with planted incidents for an agent to investigate through the Splunk MCP Server | **drafted** |
 | Splunk for development | [`dev/splunk/`](dev/splunk/) | Standalone Splunk with the Splunk MCP Server app on a development cluster, for testing only (not a stage) | **tested on dev cluster** |

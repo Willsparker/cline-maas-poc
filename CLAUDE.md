@@ -65,7 +65,7 @@ the PowerShell samples in a container), `terraform`, `ansible-lint`.
 | `dev/` | Test fixtures for development clusters only, not applied to the target (`dev/splunk/`: Splunk with the MCP Server app) | tested on dev cluster |
 | `reference/dev-cluster/` | Cleaned export of the development cluster configuration, for reference only (not applied) | exported 9 Dec |
 | `hack/` | Repository tooling (git hooks and installer, read-only dev cluster export) | done |
-| `scripts/` | Read-only prerequisite checks, usage export, showback | planned |
+| `scripts/` | Read-only prerequisite checks (planned); usage export and showback in `showback/` | showback drafted, export tested on dev cluster |
 | `clients/` | Cline provider settings and MCP server configuration samples | planned |
 | `docs/` | Runbook and test procedure per acceptance criterion | planned |
 | `local/` | Customer-specific values and notes (gitignored, never committed) | |
