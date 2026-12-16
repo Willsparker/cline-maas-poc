@@ -18,6 +18,7 @@ the hosted control plane path are **to test**.
 | Requests and tokens per user, subscription, model | MaaS usage logs in the LokiStack `usage` | LokiStack retention | usage dashboards in the OpenShift AI dashboard; script `usage-by-user.csv` |
 | Current configuration and its last writer | Kubernetes objects (`managedFields`) | current state only | script `config/` |
 | Export to a SIEM | ClusterLogForwarder output (syslog, HTTP, Splunk, Kafka, OTLP) | as the SIEM keeps it | stage 06 overlay `audit-forwarding-siem` (example) |
+| Single records for a quick check (requests, key events, changes) | LokiStack `usage`, tenants `application` and `audit` | LokiStack retention | web console, Observe > Logs, with stage 06 [`logging-console`](../../manifests/06-usage-logging/README.md#read-the-records-in-the-web-console) |
 
 A MaaS administrator, for the MaaS API, is a user who may `create maasauthpolicies` in the MaaS
 namespace (`maas-api/internal/auth/sar_admin_checker.go`, branch `rhoai-3.5`).

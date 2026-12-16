@@ -1,0 +1,25 @@
+# Logging view in the OpenShift web console (Observe > Logs, and the Aggregated Logs tab of a pod)
+# for the LokiStack "usage". Shows the MaaS usage records and, with ../audit-forwarding, the maas-api
+# key events and the API audit events, one record per row.
+#
+# Requires the Cluster Observability Operator (package cluster-observability-operator) on the
+# cluster; it deploys the console plugin and enables it in the console. Tested on a development
+# cluster with Cluster Observability Operator 1.5.6.
+#
+# lokiStack.namespace: the CRD description says the LokiStack is always looked up in
+# openshift-logging, but the operator uses this field when it is set
+# (rhobs/observability-operator, branch release-1.5, commit e17f613,
+# pkg/controllers/uiplugin/logging.go, getLokiStack). The console then talks to the Service
+# usage-gateway-http in redhat-ods-monitoring with the token of the logged-in user, so the same
+# tenant permissions apply as for direct LokiStack queries.
+apiVersion: observability.openshift.io/v1alpha1
+kind: UIPlugin
+metadata:
+  # A CEL rule of the CRD only accepts the name "logging" for type Logging.
+  name: logging
+spec:
+  type: Logging
+  logging:
+    lokiStack:
+      name: usage
+      namespace: redhat-ods-monitoring

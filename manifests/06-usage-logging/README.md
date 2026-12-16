@@ -9,6 +9,7 @@ changes.
 | `logging-operator/` | Red Hat OpenShift Logging operator 6.6 (Namespace, OperatorGroup, Subscription) | drafted, **to test** |
 | `audit-forwarding/` | ClusterLogForwarder `maas-audit`: maas-api events and API audit events into the LokiStack `usage` | drafted, **to test** |
 | `audit-forwarding-siem/` | Optional overlay: the same forwarder with an extra syslog output to a SIEM | example, **to test** |
+| `logging-console/` | UIPlugin `logging`: the console view Observe > Logs for the LokiStack `usage` (needs the Cluster Observability Operator) | tested on dev cluster |
 
 The runbook and test procedure for auditability are in
 [docs/acceptance/09-auditability.md](../../docs/acceptance/09-auditability.md). The evidence export
@@ -118,3 +119,58 @@ curl -sG -H "Authorization: Bearer $(oc whoami -t)" \
   --data-urlencode 'query={kubernetes_container_name="maas-api"} |= "API key"' \
   --data-urlencode "start=$(date -d '-1 hour' +%s)000000000"
 ```
+
+## Read the records in the web console
+
+`logging-console/` adds the logging view of the Cluster Observability Operator to the web console
+and points it at the LokiStack `usage`. Install the operator first (package
+`cluster-observability-operator`; on air-gapped clusters it must be in the mirror), then:
+
+```bash
+oc apply -k manifests/06-usage-logging/logging-console
+oc get uiplugin logging -o jsonpath='{range .status.conditions[*]}{.type}={.status} {.message}{"\n"}{end}'
+# expected: Reconciled=True, Available=True, Degraded=False; reload the console afterwards
+```
+
+The view is **Observe > Logs** in the Administrator perspective. It queries the LokiStack with the
+token of the logged-in user: cluster administrators see every tenant, other users need the
+ClusterRoles `cluster-logging-application-view` or `cluster-logging-audit-view`, which the operator
+creates. The records contain user names: grant these roles only to auditors.
+
+How to use the page:
+
+1. Choose the tenant in **Select a tenant** (`application` for usage records and maas-api events,
+   `audit` for API audit events) and a time range (up to **Last 2 weeks**, or a custom range).
+2. Click **Show Query**, replace the query with one of the queries below and click **Run Query**.
+3. Expand a row to see every field of the record, sorted by name. **Export as CSV** saves the
+   current result with one column per field.
+
+Each record is one row. Verified on the development cluster (Cluster Observability Operator 1.5.6,
+logging view 6.2):
+
+| Question | Tenant | Query |
+| --- | --- | --- |
+| All model requests | `application` | `{log_type="application", service_name="models-as-a-service"}` |
+| Requests of one user | `application` | `{log_type="application", service_name="models-as-a-service"} \| user_id="<user>"` |
+| Requests of one subscription or model | `application` | `{log_type="application", service_name="models-as-a-service"} \| subscription="team-a"` (or `\| model=~".*<model>"`) |
+| Rejected requests (no key, revoked key, rate limit) | `application` | `{log_type="application", service_name="models-as-a-service"} \| response_code=~"401\|403\|429"` |
+| API key events (created, revoked, bulk revoked) | `application` | `{log_type="application", kubernetes_namespace_name="redhat-ai-gateway-infra", kubernetes_container_name="maas-api"} \|= "API key" \| json \| line_format "{{.message}}"` |
+| Changes to MaaS and model objects, with user | `audit` | `{log_type="audit"} \| json \| objectRef_apiGroup=~"maas.opendatahub.io\|serving.kserve.io" \| line_format "{{.verb}} {{.objectRef_resource}}/{{.objectRef_name}} in {{.objectRef_namespace}} by {{.user_username}}: {{.responseStatus_code}}"` |
+
+In the table, `\|` stands for `|`. Notes:
+
+- Usage records carry the fields `user_id`, `groups`, `subscription`, `model`, `response_code` and
+  `tokens_prompt`, `tokens_completion`, `tokens_total`. The log line itself only holds the response
+  code and the path. `model` holds the full model path, hence the regular expression. `-` in the
+  token fields means the response carried no token count (for example a streamed request without
+  `stream_options.include_usage`).
+- API key events name the key ID (`keyId` or `id`), not the user: maas-api hashes user names. The
+  key ID links an event to its owner in the key store (`key-trail.csv` of the evidence script does
+  this join).
+- The `audit` tenant is empty on hosted control planes (see above). Groups and users are in
+  `user.openshift.io`, RBAC in `rbac.authorization.k8s.io`; extend the `objectRef_apiGroup`
+  expression to see them.
+- The view loads 100 records at a time (`spec.logging.logsLimit` of the UIPlugin changes it); at
+  the end of the table, **More data available, Click to load** loads the next ones. **Export as
+  CSV** saves the records loaded so far. The console is for looking things up; for evidence that
+  covers a whole period, use the evidence script.
