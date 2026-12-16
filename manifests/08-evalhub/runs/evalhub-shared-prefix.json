@@ -1,0 +1,28 @@
+{
+  "name": "gemma-4-31b-l40s-shared-prefix-c16",
+  "description": "GuideLLM, shared-prefix workload, 16 concurrent requests",
+  "tags": ["routing-intelligent"],
+  "model": {
+    "url": "https://maas.example.com/maas-models/gemma-4-31b-l40s/v1",
+    "name": "gemma-4-31b-l40s",
+    "auth": {"secret_ref": "maas-api-key"}
+  },
+  "benchmarks": [
+    {
+      "id": "concurrent",
+      "provider_id": "<provider-id>",
+      "test_data_ref": {"pvc": {"claim_name": "tokenizers", "sub_path": "gemma-4-31b"}},
+      "parameters": {
+        "profile": "concurrent",
+        "rate": "16",
+        "max_seconds": 120,
+        "warmup": "20",
+        "request_type": "chat_completions",
+        "processor": "/test_data",
+        "data": "{\"prompt_tokens\": 512, \"output_tokens\": 128, \"prefix_buckets\": [{\"bucket_weight\": 100, \"prefix_count\": 80, \"prefix_tokens\": 6000}]}",
+        "outputs": "json,csv",
+        "backend_kwargs": {"validate_backend": false, "timeout": 300}
+      }
+    }
+  ]
+}

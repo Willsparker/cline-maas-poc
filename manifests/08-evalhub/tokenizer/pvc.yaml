@@ -1,0 +1,14 @@
+# Holds the model's tokenizer files. GuideLLM needs a tokenizer to generate prompts with an
+# exact token count; without one it downloads gpt2 from Hugging Face, which fails on an
+# air-gapped cluster and does not match the model.
+# ReadWriteOnce: run the benchmark jobs one after another.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: tokenizers
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi

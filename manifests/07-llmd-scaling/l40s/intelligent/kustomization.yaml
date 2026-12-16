@@ -1,0 +1,18 @@
+# Gemma 4 L40S (stage 04) with the "intelligent" endpoint picker configuration.
+# Switching between ../random and ../intelligent restarts only the scheduler pod.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../../04-models/l40s/gemma-4-31b
+  - ../scheduler-configs
+patches:
+  - target:
+      kind: LLMInferenceService
+      name: gemma-4-31b-l40s
+    patch: |-
+      - op: add
+        path: /spec/router/scheduler/config
+        value:
+          ref:
+            name: gemma-4-31b-l40s-scheduler
+            key: intelligent

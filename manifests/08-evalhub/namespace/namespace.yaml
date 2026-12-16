@@ -1,0 +1,6 @@
+# Namespace for Eval Hub and the benchmark jobs. Eval Hub runs in single-tenant mode here:
+# jobs run in this namespace.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: maas-benchmarks

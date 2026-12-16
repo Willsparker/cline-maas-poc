@@ -1,0 +1,54 @@
+{
+  "name": "GuideLLM (mirrored image)",
+  "title": "GuideLLM (mirrored image)",
+  "description": "GuideLLM performance benchmarks with the mirrored community provider image",
+  "runtime": {
+    "k8s": {
+      "image": "quay.io/evalhub/community-guidellm@sha256:f5b0eef6f2b46ff02feadc0cd2d69a85ff7d42bd40a0c83b7620a7b9772cab7f",
+      "entrypoint": [
+        "python",
+        "main.py"
+      ],
+      "CPURequest": "2",
+      "MemoryRequest": "2Gi",
+      "CPULimit": "4",
+      "MemoryLimit": "4Gi",
+      "env": [
+        {
+          "name": "HF_HUB_OFFLINE",
+          "value": "1"
+        },
+        {
+          "name": "TRANSFORMERS_OFFLINE",
+          "value": "1"
+        }
+      ]
+    }
+  },
+  "benchmarks": [
+    {
+      "id": "concurrent",
+      "name": "Fixed concurrency",
+      "description": "GuideLLM with a fixed number of concurrent requests.",
+      "category": "performance",
+      "metrics": [
+        "requests_per_second",
+        "prompt_tokens_per_second",
+        "output_tokens_per_second",
+        "mean_ttft_ms",
+        "mean_itl_ms"
+      ],
+      "tags": [
+        "performance",
+        "guidellm"
+      ],
+      "primary_score": {
+        "metric": "output_tokens_per_second",
+        "lower_is_better": false
+      },
+      "pass_criteria": {
+        "threshold": 1.0
+      }
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+# Eval Hub instance with only the GuideLLM providers. Eval Hub is part of the TrustyAI
+# component (DataScienceCluster spec.components.trustyai.managementState: Managed); the
+# operator deploys the server, a Route (reencrypt) and kube-rbac-proxy in this namespace.
+apiVersion: trustyai.opendatahub.io/v1
+kind: EvalHub
+metadata:
+  name: evalhub
+spec:
+  # Jobs run in this namespace, and the operator creates the evalhub-user Role here.
+  tenancy: single
+  # System providers to enable. The default is garak, garak-kfp and lm-evaluation-harness.
+  # Tenant providers (provider-guidellm-mirror.yaml) are added on top.
+  providers:
+    - guidellm
+  # No benchmark collections.
+  collections: []
+  database:
+    # PostgreSQL keeps the job history. Without a database the server does not start; the
+    # SQLite alternative is in memory only and loses all results when the pod restarts.
+    type: postgresql
+    # Secret with key db-url, see db-secret-template.yaml.
+    secret: evalhub-db

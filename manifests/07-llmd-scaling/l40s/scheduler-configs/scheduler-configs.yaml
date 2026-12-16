@@ -1,0 +1,57 @@
+# Endpoint picker (llm-d inference scheduler) configurations for the Gemma 4 L40S replicas.
+# The LLMInferenceService selects one key with spec.router.scheduler.config.ref (see ../random
+# and ../intelligent). KServe resolves the key into the scheduler Deployment's --config-text
+# argument and rolls only the scheduler pod; the vLLM pods keep running.
+#
+# Both configurations keep the same data source, so the endpoint picker does the same work
+# per request apart from scoring. Only the endpoint selection differs.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: gemma-4-31b-l40s-scheduler
+  namespace: maas-models
+data:
+  # The default that KServe generates for a single-node model in OpenShift AI 3.5.2 (copied
+  # from the running scheduler Deployment): prefix cache affinity, queue depth, KV cache
+  # utilisation and least recently used endpoint for requests without a prefix hit.
+  intelligent: |
+    apiVersion: llm-d.ai/v1alpha1
+    kind: EndpointPickerConfig
+    plugins:
+    - type: single-profile-handler
+    - type: queue-scorer
+    - type: kv-cache-utilization-scorer
+    - type: prefix-cache-scorer
+    - type: no-hit-lru-scorer
+    - type: max-score-picker
+    - type: metrics-data-source
+      parameters:
+        scheme: https
+    schedulingProfiles:
+    - name: default
+      plugins:
+      - pluginRef: queue-scorer
+        weight: 2
+      - pluginRef: kv-cache-utilization-scorer
+        weight: 2
+      - pluginRef: prefix-cache-scorer
+        weight: 3
+      - pluginRef: no-hit-lru-scorer
+        weight: 2
+      - pluginRef: max-score-picker
+  # Baseline: no scorers, a random endpoint per request. The endpoint picker has no
+  # round-robin picker; with many requests, random selection spreads load evenly but ignores
+  # prefix caches and queue depth, like round-robin.
+  random: |
+    apiVersion: llm-d.ai/v1alpha1
+    kind: EndpointPickerConfig
+    plugins:
+    - type: single-profile-handler
+    - type: random-picker
+    - type: metrics-data-source
+      parameters:
+        scheme: https
+    schedulingProfiles:
+    - name: default
+      plugins:
+      - pluginRef: random-picker
