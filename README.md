@@ -132,7 +132,8 @@ The prerequisite check script (planned) verifies these with read-only commands.
 | IP addresses | RFC 5737 documentation ranges |
 | Other values | `<s3-endpoint>`, `<bucket-name>` and similar |
 
-- Scripts that inspect a cluster use read-only `oc` commands only.
+- Scripts that inspect a cluster use read-only `oc` commands only, plus read-only API queries
+  with the caller's own token (for example the MaaS API key search).
 - Secrets are provided as documented templates with placeholders.
 - Anything not yet verified is marked "to test".
 

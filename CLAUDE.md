@@ -108,7 +108,12 @@ Manifests:
 Scripts:
 
 - Anything that talks to a cluster uses **read-only `oc` commands only** (`get`, `describe`,
-  `explain`, `auth can-i`, `whoami`). Write them for the platform owners who run them.
+  `explain`, `logs`, `adm node-logs`, `auth can-i`, `whoami`). Write them for the platform
+  owners who run them.
+- Read-only HTTP queries to APIs served on the cluster are allowed when they use the caller's own
+  token (`oc whoami -t`) and change nothing, for example the MaaS API key search
+  (`POST /maas-api/v1/api-keys/search`) or the LokiStack query API. Name every such query in the
+  script header.
 
 Documentation:
 
