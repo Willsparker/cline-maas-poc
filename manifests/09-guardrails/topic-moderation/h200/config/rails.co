@@ -4,6 +4,7 @@
 # Answer returned when the topic check blocks a message (HTTP 200, assistant message).
 # Do not define "user ..." messages here: with user messages, the server switches from
 # passthrough to intent generation and makes extra model calls.
+# test/check-topic-policy.py detects a refusal by this exact text: keep it on one line.
 
 define bot refuse to respond
-  "I can only help with software development, scripting, IT operations and network troubleshooting. Please rephrase your request."
+  "I can only help with code transformation: converting scripts and automation code, for example PowerShell, netsh or Bash into Ansible, Terraform or Python, and explaining, testing and documenting the result. Please rephrase your request."

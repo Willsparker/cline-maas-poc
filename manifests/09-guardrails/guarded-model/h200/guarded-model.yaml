@@ -54,8 +54,8 @@ kind: MaaSModelRef
 metadata:
   name: gemma-4-31b-guarded
   annotations:
-    openshift.io/display-name: Gemma 4 31B (topic guardrails)
-    openshift.io/description: Gemma 4 31B behind NeMo Guardrails topic moderation; plain chat, no streamed tool calls
+    openshift.io/display-name: Gemma 4 31B (code transformation guardrails)
+    openshift.io/description: Gemma 4 31B behind NeMo Guardrails topic moderation, code transformation only; plain chat, no streamed tool calls
 spec:
   modelRef:
     kind: ExternalModel

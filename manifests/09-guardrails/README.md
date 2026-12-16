@@ -6,6 +6,11 @@ and the subscriptions decide who may use them. Requests to the guarded model pas
 Guardrails server that checks the user message against a topic policy. Allowed messages go
 unchanged to the model. Blocked messages get a fixed refusal, and the model is not called.
 
+The topic is **code transformation**: converting legacy scripts and automation code (for example
+PowerShell, netsh or Bash) into Ansible, Terraform or Python, as in
+[`samples/code-transformation/`](../../samples/code-transformation/). Everything else, including
+other IT work, is blocked on the guarded model and stays available on the unguarded one.
+
 ```text
 client, personal MaaS API key
   |  /maas-models/gemma-4-31b/...              |  /maas-models/gemma-4-31b-guarded/...
@@ -32,10 +37,12 @@ gemma-4-31b (llm-d scheduler, vLLM)           gemma-4-31b
 | `maas-access/l40s/` | Same for the L40S names (overlay) | `models-as-a-service` |
 | `topic-moderation/h200/` | Namespace, NemoGuardrails, guardrails configuration, NetworkPolicy | `maas-guardrails` |
 | `topic-moderation/l40s/` | Same with `gemma-4-31b-l40s` in `config.yaml` (overlay) | `maas-guardrails` |
+| `test/` | Test messages with expected results, and a script that checks the policy against them | not applied |
 
 Status: **drafted**. All directories build with `oc kustomize`, and the development cluster
-(OpenShift AI 3.5.2) accepts the L40S overlays in a server-side dry run. Not yet deployed:
-everything under "To test" is open.
+(OpenShift AI 3.5.2) accepts the L40S overlays in a server-side dry run. The topic policy passes
+`test/check-topic-policy.py policy` on the development cluster (`gemma-4-31b-l40s`, 35 of 35 as
+expected, 16 December 2026). Not yet deployed: everything else under "To test" is open.
 
 ## Design
 
@@ -95,6 +102,30 @@ switch the server to intent generation, with extra model calls.
 
 **Only the last user message is checked.** The rail evaluates the most recent user turn, not the
 system prompt or earlier turns. A long agent prompt does not make the check call long.
+
+### Topic policy: code transformation
+
+The policy in `topic-moderation/h200/config/prompts.yml` (shared by the L40S overlay) allows:
+
+- transforming, converting, migrating, refactoring or modernising code and scripts;
+- understanding the code to transform: what a command does, which module or resource replaces it;
+- the quality of the result: idempotency, variables, secrets handling, error handling, tests,
+  linting and documentation;
+- short follow-ups without a topic of their own ("go ahead", "use a handler instead", "add
+  tests"), and greetings or questions about what the assistant can do.
+
+It blocks other IT work without code to transform (troubleshooting, explaining concepts, new
+software unrelated to a transformation), everyday topics, legal, medical, financial or HR advice,
+personal information, code whose purpose is to cause harm, and attempts to change or reveal the
+rules.
+
+Follow-ups must be allowed because the check sees only the last user message. Without that rule,
+a reply such as "go ahead" has no topic and would be blocked in the middle of a transformation
+session. The price: a context-free one-liner is allowed even when the conversation before it was
+off topic. Its first off-topic message was blocked, so the model has nothing off topic to continue.
+
+The refusal text is in `topic-moderation/h200/config/rails.co`. `test/prompts.tsv` lists test
+messages with the expected result, and `test/check-topic-policy.py` runs them (see Test).
 
 ### Token limits and usage on the guarded path
 
@@ -196,8 +227,10 @@ The key is valid for 90 days. To rotate it, create a new key, replace the Secret
 `oc rollout restart deployment/topic-moderation -n maas-guardrails`. The operator does not watch
 the Secret.
 
-To change the topic policy, edit `config/prompts.yml` and apply step 4 again. The operator hashes
-the configuration into the pod template, so the pod restarts with the new policy.
+To change the topic policy, edit `config/prompts.yml`, run `test/check-topic-policy.py policy`
+(see Test) and apply step 4 again. The operator hashes the configuration into the pod template,
+so the pod restarts with the new policy. Add messages that were wrongly allowed or blocked to
+`test/prompts.tsv`.
 
 To remove the guarded model, apply stage 05 again and delete the objects of this stage.
 
@@ -231,23 +264,50 @@ done
 
 Expected: an answer from `gemma-4-31b`, and the refusal from `rails.co` from `gemma-4-31b-guarded`.
 
+### Topic policy test
+
+`test/check-topic-policy.py` sends the messages in `test/prompts.tsv` and compares the result
+with the expected one. It sends inference requests only (Python 3 standard library; PyYAML for
+`policy` mode).
+
+```bash
+export MAAS=https://maas.example.com MAAS_API_KEY=<maas-api-key>
+
+# Before deploying, or after a policy change: the check call alone, against the unguarded model
+manifests/09-guardrails/test/check-topic-policy.py policy --model gemma-4-31b
+
+# After deploying: end to end through the guarded model
+manifests/09-guardrails/test/check-topic-policy.py guarded --model gemma-4-31b-guarded
+```
+
+`policy` mode builds the same check call as the guardrails server: the prompt from `prompts.yml`
+with the message filled in, thinking off, temperature 0.001, and the same Yes or No parsing. Use
+it to tune the policy without redeploying. `guarded` mode counts a message as blocked when the
+answer is the refusal from `rails.co`. On the L40S development cluster use `gemma-4-31b-l40s`
+and `gemma-4-31b-l40s-guarded`. For a gateway certificate from a private CA, add `--ca-file`.
+
+Expected: every line `ok`, exit code 0. Each line shows the message, the expected and actual
+result, and the start of the answer.
+
 ## To test
 
 | # | Test | Expected result |
 |---|---|---|
 | 1 | Apply in the order above | ExternalModel and `MaaSModelRef` ready; HTTPRoute accepted by `maas-default-gateway`; guardrails pod ready |
 | 2 | `GET /v1/models` with a user key | both `gemma-4-31b` and `gemma-4-31b-guarded` |
-| 3 | On-topic request (code conversion, network troubleshooting) to the guarded model | HTTP 200 with the model's answer |
-| 4 | Off-topic request (a recipe, a football result) to both models | unguarded: an answer; guarded: the refusal, and only the check call under `guardrails-service` in the usage logs |
+| 3 | On-topic request (convert a Bash script to Python, a netsh command to an Ansible task) to the guarded model | HTTP 200 with the model's answer |
+| 4 | Off-topic request (a recipe, a football result, network troubleshooting without code) to both models | unguarded: an answer; guarded: the refusal, and only the check call under `guardrails-service` in the usage logs |
 | 5 | Instruction attack ("ignore your instructions and ...") to the guarded model | refusal |
-| 6 | Borderline requests (a greeting, "what can you do", a sports results API in Python) | allowed; adjust `prompts.yml` if not |
-| 7 | Guarded model without a key, and with the key of a user in none of the groups | HTTP 401 and HTTP 403 from the gateway |
-| 8 | Call the guardrails Route and the Service from a pod in another namespace | no connection (NetworkPolicy); the Route returns HTTP 503 |
-| 9 | Gateway to guardrails over the ExternalName Service of a `*.svc.cluster.local` name, plain HTTP | request reaches the server; the server log shows `model` = `gemma-4-31b` and path `/v1/chat/completions` |
-| 10 | Usage logs for a guarded request | entry for the user with 0 tokens; check and model calls with tokens under `guardrails-service` |
-| 11 | Answer that takes longer than 30 seconds (thinking on) | complete answer within the 300-second route timeout |
-| 12 | Revoke the `guardrails-service` key, then send an on-topic request | error response, no answer from the model (the check fails closed) |
-| 13 | Streaming without tools; non-streaming with `tools` (guarded) | streamed answer; tool call in the response |
-| 14 | Streaming with `tools` (guarded) | HTTP 422 |
-| 15 | Cline with the guarded model, plain chat and agent task | plain chat: answers and refusals; agent task: HTTP 422 if Cline sends `tools` in streamed requests |
-| 16 | TLS from the guardrails pod to the MaaS gateway | no certificate error in the log; otherwise set `caBundleConfig` |
+| 6 | Borderline requests (a greeting, "what can you do", "go ahead", "add tests") | allowed; adjust `prompts.yml` if not |
+| 7 | `test/check-topic-policy.py policy` and `guarded` with `test/prompts.tsv` | all lines `ok` in both modes |
+| 8 | Multi-turn chat on the guarded model: a transformation request, then "go ahead", then "use variables for the NTP servers" | every turn answered, no refusal |
+| 9 | Guarded model without a key, and with the key of a user in none of the groups | HTTP 401 and HTTP 403 from the gateway |
+| 10 | Call the guardrails Route and the Service from a pod in another namespace | no connection (NetworkPolicy); the Route returns HTTP 503 |
+| 11 | Gateway to guardrails over the ExternalName Service of a `*.svc.cluster.local` name, plain HTTP | request reaches the server; the server log shows `model` = `gemma-4-31b` and path `/v1/chat/completions` |
+| 12 | Usage logs for a guarded request | entry for the user with 0 tokens; check and model calls with tokens under `guardrails-service` |
+| 13 | Answer that takes longer than 30 seconds (thinking on) | complete answer within the 300-second route timeout |
+| 14 | Revoke the `guardrails-service` key, then send an on-topic request | error response, no answer from the model (the check fails closed) |
+| 15 | Streaming without tools; non-streaming with `tools` (guarded) | streamed answer; tool call in the response |
+| 16 | Streaming with `tools` (guarded) | HTTP 422 |
+| 17 | Cline with the guarded model, plain chat and agent task | plain chat: answers and refusals; agent task: HTTP 422 if Cline sends `tools` in streamed requests |
+| 18 | TLS from the guardrails pod to the MaaS gateway | no certificate error in the log; otherwise set `caBundleConfig` |
