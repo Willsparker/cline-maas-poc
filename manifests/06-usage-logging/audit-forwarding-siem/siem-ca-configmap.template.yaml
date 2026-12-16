@@ -1,0 +1,10 @@
+# Template, not applied by kustomize. CA chain of the SIEM syslog receiver (PEM).
+# oc -n openshift-logging create configmap siem-ca --from-file=ca-bundle.crt=<siem-ca.pem>
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: siem-ca
+  namespace: openshift-logging
+data:
+  ca-bundle.crt: |
+    <PEM CA chain of the SIEM receiver>

@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: openshift-logging
+  labels:
+    # Lets the cluster monitoring stack scrape the collector metrics.
+    openshift.io/cluster-monitoring: "true"

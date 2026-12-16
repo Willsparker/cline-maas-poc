@@ -1,0 +1,144 @@
+# Durable audit trail for MaaS (to test: drafted against the observability.openshift.io/v1 API of
+# openshift/cluster-logging-operator release-6.6, not yet applied on a cluster).
+#
+# Why: pod logs and the API server audit log rotate quickly (on a development cluster the maas-api
+# log reached back about two days and the API server audit log about eight hours). This forwarder
+# copies both into the LokiStack "usage", next to the MaaS usage logs:
+#   - maas-api events (API key created, revoked, bulk revoked) -> tenant "application"
+#   - API audit events for MaaS, model, identity and RBAC changes  -> tenant "audit"
+#
+# Hosted control planes: the hosted cluster has no control plane nodes, so the "api-audit" input
+# below collects nothing there. Collect the audit log on the management cluster instead (see the
+# stage README). The maas-api pipeline works on hosted clusters as well.
+apiVersion: observability.openshift.io/v1
+kind: ClusterLogForwarder
+metadata:
+  name: maas-audit
+  namespace: openshift-logging
+spec:
+  managementState: Managed
+  serviceAccount:
+    name: maas-audit-collector
+  inputs:
+    # Only the maas-api container: API key lifecycle events and its access log.
+    - name: maas-api
+      type: application
+      application:
+        includes:
+          - namespace: redhat-ai-gateway-infra
+            container: maas-api
+    # Kubernetes and OpenShift API server audit events only (not auditd or OVN).
+    - name: api-audit
+      type: audit
+      audit:
+        sources:
+          - kubeAPI
+          - openshiftAPI
+  filters:
+    # The maas-api access log records every health probe; drop those lines.
+    - name: drop-health-probes
+      type: drop
+      drop:
+        - test:
+            - field: .message
+              matches: '"path":"/health"'
+    # Keep changes to the MaaS configuration and drop the rest. Rules use Kubernetes audit policy
+    # syntax; the first matching rule wins. The filter can only remove detail: request bodies are
+    # present only if the API server audit profile records them (WriteRequestBodies or AllRequestBodies).
+    - name: maas-admin-changes
+      type: kubeAPIAudit
+      kubeAPIAudit:
+        omitStages:
+          - RequestReceived
+        rules:
+          # Reads are not part of the change trail.
+          - level: None
+            verbs: ["get", "list", "watch"]
+          # Operators reconcile these objects constantly (thousands of writes per day on a
+          # development cluster). Keep the changes made by people only. If a GitOps service
+          # account manages any of them, add a RequestResponse rule for its user above this one.
+          - level: None
+            userGroups: ["system:serviceaccounts"]
+            resources:
+              - group: rbac.authorization.k8s.io
+              - group: ""
+                resources: ["secrets"]
+              - group: loki.grafana.com
+              - group: serving.kserve.io
+                resources: ["llminferenceserviceconfigs"]
+              - group: user.openshift.io
+          # Same for the control plane controllers (for example service account token Secrets).
+          - level: None
+            users: ["system:kube-controller-manager"]
+          # MaaS policies and subscriptions, models, OpenShift AI, identity, RBAC and the audit
+          # pipeline itself. Status subresources are not listed, so controller status updates drop.
+          # For MaaS objects, LLMInferenceServices, OpenShift AI, OAuth and the forwarder, service
+          # accounts stay in so that GitOps changes are recorded.
+          - level: RequestResponse
+            resources:
+              - group: maas.opendatahub.io
+                resources:
+                  - maasauthpolicies
+                  - maassubscriptions
+                  - maasmodelrefs
+                  - maastenantconfigs
+                  - configs
+                  - externalmodels
+                  - tenants
+                  - aitenants
+              - group: serving.kserve.io
+                resources: ["llminferenceservices", "llminferenceserviceconfigs"]
+              - group: datasciencecluster.opendatahub.io
+                resources: ["datascienceclusters"]
+              - group: dscinitialization.opendatahub.io
+                resources: ["dscinitializations"]
+              - group: user.openshift.io
+                resources: ["groups", "users", "identities"]
+              - group: config.openshift.io
+                resources: ["oauths", "apiservers"]
+              - group: rbac.authorization.k8s.io
+                resources: ["clusterrolebindings", "rolebindings", "clusterroles", "roles"]
+              - group: observability.openshift.io
+                resources: ["clusterlogforwarders"]
+              - group: loki.grafana.com
+                resources: ["lokistacks"]
+          # Secrets of the MaaS, identity and monitoring setup: who changed which Secret, never
+          # the content.
+          - level: Metadata
+            resources:
+              - group: ""
+                resources: ["secrets"]
+            namespaces:
+              - openshift-config
+              - redhat-ods-applications
+              - redhat-ods-monitoring
+              - redhat-ai-gateway-infra
+              - models-as-a-service
+              - maas-models
+          # Everything else.
+          - level: None
+  outputs:
+    # The LokiStack "usage" in the MaaS monitoring namespace (stage 06). Records are routed to the
+    # tenant that matches their log type (application, audit).
+    - name: usage-lokistack
+      type: lokiStack
+      lokiStack:
+        target:
+          name: usage
+          namespace: redhat-ods-monitoring
+        authentication:
+          token:
+            from: serviceAccount
+      tls:
+        ca:
+          configMapName: openshift-service-ca.crt
+          key: service-ca.crt
+  pipelines:
+    - name: maas-api-events
+      inputRefs: ["maas-api"]
+      filterRefs: ["drop-health-probes"]
+      outputRefs: ["usage-lokistack"]
+    - name: maas-admin-changes
+      inputRefs: ["api-audit"]
+      filterRefs: ["maas-admin-changes"]
+      outputRefs: ["usage-lokistack"]

@@ -1,0 +1,23 @@
+# Red Hat OpenShift Logging operator (package cluster-logging). It is NOT needed for MaaS usage
+# logging (that uses the Loki and OpenTelemetry operators). It is needed only to forward the
+# maas-api events and the API audit log (ClusterLogForwarder in ../audit-forwarding).
+# Air-gapped clusters: add the package to the ImageSetConfiguration before applying, for example
+#   - name: cluster-logging
+#     channels:
+#       - name: stable-6.6
+# stable-6.6 matches the Loki operator channel used for the LokiStack "usage".
+apiVersion: operators.coreos.com/v1alpha1
+kind: Subscription
+metadata:
+  name: cluster-logging
+  namespace: openshift-logging
+spec:
+  channel: stable-6.6
+  installPlanApproval: Manual
+  name: cluster-logging
+  # Replace with the name of the mirrored catalog source (oc get catalogsource -n openshift-marketplace).
+  source: redhat-operators
+  sourceNamespace: openshift-marketplace
+  # Latest 6.6 CSV in the OpenShift 4.22 catalog when this was written. Check the mirrored catalog:
+  # oc get packagemanifest cluster-logging -n openshift-marketplace -o jsonpath='{.status.channels[*].currentCSV}'
+  startingCSV: cluster-logging.v6.6.3

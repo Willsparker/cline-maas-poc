@@ -1,0 +1,8 @@
+apiVersion: operators.coreos.com/v1
+kind: OperatorGroup
+metadata:
+  name: openshift-logging
+  namespace: openshift-logging
+spec:
+  # No targetNamespaces: the Red Hat OpenShift Logging operator 6.x watches all namespaces.
+  upgradeStrategy: Default

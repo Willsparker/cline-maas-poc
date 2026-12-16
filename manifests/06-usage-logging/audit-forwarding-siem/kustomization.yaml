@@ -1,0 +1,33 @@
+# Optional example (to test): also send the MaaS audit trail to a SIEM over syslog (RFC 5424, TLS).
+# Apply instead of ../audit-forwarding, not in addition. Replace the URL and create the CA
+# ConfigMap first (siem-ca-configmap.template.yaml). Other output types (http, splunk, kafka,
+# otlp) follow the same pattern; see the ClusterLogForwarder API reference.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../audit-forwarding
+patches:
+  - target:
+      group: observability.openshift.io
+      kind: ClusterLogForwarder
+      name: maas-audit
+    patch: |-
+      - op: add
+        path: /spec/outputs/-
+        value:
+          name: siem-syslog
+          type: syslog
+          syslog:
+            url: tls://siem.corp.example.com:6514
+            rfc: RFC5424
+            appName: maas-audit
+          tls:
+            ca:
+              configMapName: siem-ca
+              key: ca-bundle.crt
+      - op: add
+        path: /spec/pipelines/0/outputRefs/-
+        value: siem-syslog
+      - op: add
+        path: /spec/pipelines/1/outputRefs/-
+        value: siem-syslog
