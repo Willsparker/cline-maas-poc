@@ -1,0 +1,34 @@
+# Control workload without shared prefixes: 4,096 unique prompt tokens, 128 output tokens.
+# Prefix-aware routing has nothing to reuse here, so both scheduler configs should perform
+# about the same. A large gap points to another cause, such as load balancing.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../base
+patches:
+  - target:
+      kind: Job
+      name: guidellm-shared-prefix
+    patch: |-
+      - op: replace
+        path: /metadata/name
+        value: guidellm-no-prefix
+      # The test operations fail the build if the env order in ../base/job.yaml changes.
+      - op: test
+        path: /spec/template/spec/containers/0/env/2/name
+        value: RUN_NAME
+      - op: test
+        path: /spec/template/spec/containers/0/env/3/name
+        value: DATA
+      - op: test
+        path: /spec/template/spec/containers/0/env/5/name
+        value: RATES
+      - op: replace
+        path: /spec/template/spec/containers/0/env/2/value
+        value: no-prefix
+      - op: replace
+        path: /spec/template/spec/containers/0/env/3/value
+        value: '{"prompt_tokens": 4096, "output_tokens": 128}'
+      - op: replace
+        path: /spec/template/spec/containers/0/env/5/value
+        value: "16,48"

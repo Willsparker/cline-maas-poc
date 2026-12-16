@@ -9,10 +9,14 @@ spec:
   # Jobs run in this namespace, and the operator creates the evalhub-user Role here.
   tenancy: single
   # System providers to enable. The default is garak, garak-kfp and lm-evaluation-harness.
-  # Tenant providers (provider-guidellm-mirror.yaml) are added on top.
+  # The built-in guidellm provider references its image by tag, which an air-gapped cluster
+  # cannot resolve through an ImageDigestMirrorSet. Register the provider with the mirrored
+  # image by digest through the API instead (../runs/provider-guidellm-mirror.json, see the
+  # README).
   providers:
     - guidellm
-  # No benchmark collections.
+  # Meant to disable benchmark collections. The 3.5.2 operator ignores an empty list and
+  # still loads its three default collections; they are not used here.
   collections: []
   database:
     # PostgreSQL keeps the job history. Without a database the server does not start; the

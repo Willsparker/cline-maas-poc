@@ -1,0 +1,9 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: maas-benchmarks
+# Needs the namespace, the tokenizer PVC (../../tokenizer) and the Secret maas-api-key
+# (../../evalhub/api-key-secret-template.yaml).
+resources:
+  - results-pvc.yaml
+  - trusted-ca-configmap.yaml
+  - job.yaml

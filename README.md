@@ -40,6 +40,8 @@ idempotent and free of secrets.
   calling enabled for agent workloads.
 - **Usage attribution:** MaaS usage logging to a LokiStack for per-user records, plus
   Prometheus metrics per subscription and model; export and an example showback calculation.
+- **Auditability:** API key trail per user, administrative changes from the API audit log and
+  per-user usage, forwarded to the LokiStack (optionally a SIEM) and exported with a read-only script.
 - **Benchmarks:** GuideLLM through Eval Hub, round-robin baseline compared with llm-d scheduling
   (TTFT, TPOT, output tokens per second, P50 and P99).
 - **Client:** Cline with the OpenAI Compatible provider, and an MCP tool server over Streamable
@@ -58,12 +60,13 @@ idempotent and free of secrets.
 | 03 Gateway and MaaS | [`manifests/03-gateway-maas/`](manifests/03-gateway-maas/) | Gateway with LoadBalancer, MetalLB or Route exposure; Connectivity Link, MaaS with PostgreSQL | gateway **drafted**, Connectivity Link and MaaS planned |
 | 04 Models | [`manifests/04-models/`](manifests/04-models/) | LLMInferenceService and MaaSModelRef for H200 and L40S | **drafted** |
 | 05 Subscriptions | [`manifests/05-subscriptions/`](manifests/05-subscriptions/) | Access policy, subscriptions and token limits per group | **drafted** |
-| 06 Usage logging | `manifests/06-usage-logging/` | LokiStack and MaaS usage logging | planned |
-| 07 Scaling | `manifests/07-llmd-scaling/` | Replicas, round-robin baseline and llm-d scheduling | planned |
-| 08 Eval Hub | `manifests/08-evalhub/` | Eval Hub with the GuideLLM provider | planned |
+| 06 Usage logging | [`manifests/06-usage-logging/`](manifests/06-usage-logging/) | LokiStack and MaaS usage logging; forwarding of API key events and API audit events | audit forwarding **drafted**, LokiStack and usage logging planned |
+| 07 Scaling | [`manifests/07-llmd-scaling/`](manifests/07-llmd-scaling/) | Endpoint picker configurations: random baseline and prefix-aware llm-d scheduling, with switching procedure and metrics | **drafted** |
+| 08 Eval Hub | [`manifests/08-evalhub/`](manifests/08-evalhub/) | Eval Hub with a mirrored GuideLLM provider, plain GuideLLM Job, benchmark workloads | **drafted** |
 | 09 Guardrails (optional) | [`manifests/09-guardrails/`](manifests/09-guardrails/) | Guarded model variant behind NeMo Guardrails topic moderation, next to the unguarded model | **drafted** |
 | Client samples | `clients/` | Cline provider settings, MCP server configuration | planned |
-| Runbooks | `docs/` | One runbook and test procedure per acceptance criterion | planned |
+| Runbooks | [`docs/acceptance/`](docs/acceptance/) | One runbook and test procedure per acceptance criterion | auditability **drafted**, others planned |
+| Audit evidence export | [`scripts/audit-evidence.py`](scripts/audit-evidence.py) | Read-only export of the API key trail, key events, usage per user and admin changes | **tested on dev cluster** |
 | Usage export and showback | [`scripts/showback/`](scripts/showback/) | Usage export from the MaaS usage logs and example showback per cost center, user and model (price per 1,000 tokens as parameter, worked example at 1 EUR) | **drafted**, export tested on dev cluster |
 | Code transformation samples | [`samples/code-transformation/`](samples/code-transformation/) | Legacy PowerShell, netsh and Bash scripts to transform; Cline results for PS-1, SH-2 and SH-3 in [`transformed/`](samples/code-transformation/transformed/) | **drafted**, 3 of 10 transformed |
 | Network troubleshooting samples | [`samples/network-troubleshooting/`](samples/network-troubleshooting/) | Synthetic network logs with planted incidents for an agent to investigate through the Splunk MCP Server | **drafted** |
@@ -145,6 +148,9 @@ The prerequisite check script (planned) verifies these with read-only commands.
 - In Cline, set the context window and maximum output tokens manually per model, and configure
   MCP servers with `"type": "streamableHttp"` explicitly.
 - The L40S model configurations are not Red Hat validated configurations.
+- The MaaS key store records no revocation time; maas-api logs it, with user names hashed. Forwarding
+  these events and the API audit log needs the Red Hat OpenShift Logging operator, which is not a
+  MaaS prerequisite (stage 06).
 
 ## Contributing
 

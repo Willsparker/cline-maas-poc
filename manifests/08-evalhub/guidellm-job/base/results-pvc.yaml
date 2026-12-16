@@ -1,0 +1,11 @@
+# Holds the GuideLLM reports (benchmarks.json, benchmarks.csv), one directory per run.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: benchmark-results
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi

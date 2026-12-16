@@ -1,0 +1,111 @@
+# Plain GuideLLM benchmark, without Eval Hub. Use it when you need the full GuideLLM report
+# (TTFT and ITL percentiles, several concurrency levels in one run) or request options that
+# the Eval Hub adapter does not pass through, such as turning off thinking.
+#
+# A Job cannot be changed after it is created. For each run, delete the old Job (the reports
+# stay on the PVC) or change metadata.name, then apply again.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: guidellm-shared-prefix
+spec:
+  backoffLimit: 0
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: guidellm
+          # Same image as the Eval Hub provider (../runs/provider-guidellm-mirror.json),
+          # which contains GuideLLM 0.5.3. Mirror it by digest.
+          image: quay.io/evalhub/community-guidellm@sha256:f5b0eef6f2b46ff02feadc0cd2d69a85ff7d42bd40a0c83b7620a7b9772cab7f
+          command:
+            - sh
+            - -c
+            # BACKEND_KWARGS contains the API key. The script does not echo it.
+            - |
+              out="/results/${RUN_NAME}-$(date -u +%Y%m%dT%H%M%SZ)"
+              mkdir -p "$out"
+              exec guidellm benchmark run \
+                --target "$TARGET" \
+                --model "$MODEL" \
+                --processor /tokenizers/gemma-4-31b \
+                --request-type chat_completions \
+                --request-formatter-kwargs "$REQUEST_FORMATTER_KWARGS" \
+                --data "$DATA" \
+                --random-seed "$SEED" \
+                --profile concurrent \
+                --rate "$RATES" \
+                --max-seconds "$MAX_SECONDS" \
+                --warmup "$WARMUP" \
+                --backend-kwargs "$BACKEND_KWARGS" \
+                --output-dir "$out" \
+                --outputs json,csv \
+                --disable-console-interactive
+          env:
+            - name: TARGET
+              value: https://maas.example.com/maas-models/gemma-4-31b-l40s/v1
+            - name: MODEL
+              value: gemma-4-31b-l40s
+            - name: RUN_NAME
+              value: shared-prefix
+            # Shared-prefix workload: 80 different system prompts of 6,000 tokens, each request
+            # adds 512 unique tokens and asks for 128 output tokens. The prefixes together
+            # (480,000 tokens) exceed the KV cache of one replica (about 330,000 tokens on
+            # 2x L40S), so prefix-aware routing has room to make a difference.
+            - name: DATA
+              value: '{"prompt_tokens": 512, "output_tokens": 128, "prefix_buckets": [{"bucket_weight": 100, "prefix_count": 80, "prefix_tokens": 6000}]}'
+            # Change the seed for every run, so that each run starts with prefixes that are
+            # not in the KV cache yet.
+            - name: SEED
+              value: "42"
+            # Concurrency levels, run one after the other, each for MAX_SECONDS.
+            - name: RATES
+              value: "8,16,32,48"
+            - name: MAX_SECONDS
+              value: "120"
+            # Seconds at the start of each level that are not counted in the results.
+            - name: WARMUP
+              value: "20"
+            # Gemma 4 thinks by default. GuideLLM measures TTFT and ITL on content tokens
+            # only, so with thinking on, both read 0. This adds
+            # chat_template_kwargs.enable_thinking=false to every request body.
+            - name: REQUEST_FORMATTER_KWARGS
+              value: '{"extras": {"body": {"chat_template_kwargs": {"enable_thinking": false}}}}'
+            - name: BACKEND_KWARGS
+              valueFrom:
+                secretKeyRef:
+                  name: maas-api-key
+                  key: backend-kwargs
+            - name: SSL_CERT_FILE
+              value: /etc/pki/trusted-ca/ca-bundle.crt
+            - name: HF_HUB_OFFLINE
+              value: "1"
+            - name: TRANSFORMERS_OFFLINE
+              value: "1"
+          resources:
+            requests:
+              cpu: "2"
+              memory: 2Gi
+            limits:
+              cpu: "4"
+              memory: 4Gi
+          volumeMounts:
+            - name: tokenizers
+              mountPath: /tokenizers
+              readOnly: true
+            - name: results
+              mountPath: /results
+            - name: trusted-ca
+              mountPath: /etc/pki/trusted-ca
+              readOnly: true
+      volumes:
+        - name: tokenizers
+          persistentVolumeClaim:
+            claimName: tokenizers
+            readOnly: true
+        - name: results
+          persistentVolumeClaim:
+            claimName: benchmark-results
+        - name: trusted-ca
+          configMap:
+            name: trusted-ca

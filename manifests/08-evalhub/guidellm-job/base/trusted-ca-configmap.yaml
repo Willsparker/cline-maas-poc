@@ -1,0 +1,11 @@
+# The Cluster Network Operator fills key ca-bundle.crt with the cluster's trusted CA bundle
+# (system CAs plus any CA in the cluster proxy's trustedCA). The Job points SSL_CERT_FILE at
+# it so that GuideLLM trusts a gateway certificate signed by an internal CA.
+# To test: that GuideLLM's HTTP client (httpx) honours SSL_CERT_FILE with verify=true.
+# If it does not, set "verify": false in backend-kwargs for a test run only.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: trusted-ca
+  labels:
+    config.openshift.io/inject-trusted-cabundle: "true"
