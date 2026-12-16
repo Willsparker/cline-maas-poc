@@ -1,0 +1,49 @@
+# The MaaS gateway: the single HTTPS entry point for the OpenAI-compatible API (/v1/...) and
+# the MaaS API (/maas-api/...). OpenShift AI expects exactly this name and namespace; until the
+# Gateway exists, the DataScienceCluster reports ModelsAsAServiceReady=False.
+#
+# Istio creates a Deployment and a Service named maas-default-gateway-openshift-default.
+# The Service is of type LoadBalancer by default: it needs a platform that provides load
+# balancer addresses (a cloud provider, or MetalLB, see ../metallb).
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: maas-default-gateway
+  namespace: openshift-ingress
+  annotations:
+    # The MaaS controller manages the gateway policies; the OpenShift AI model controller
+    # leaves the Gateway alone.
+    opendatahub.io/managed: "false"
+    # The OpenShift AI operator creates the EnvoyFilter maas-default-gateway-authn-ssl, so that
+    # the gateway talks TLS to Authorino.
+    security.opendatahub.io/authorino-tls-bootstrap: "true"
+spec:
+  gatewayClassName: openshift-default
+  infrastructure:
+    parametersRef:
+      group: ""
+      kind: ConfigMap
+      name: maas-gateway-options
+  listeners:
+    # HTTPS only: requests carry API keys. (The development cluster also has a plain HTTP
+    # listener on port 80, from the community guide; it is not needed.)
+    - name: https
+      # The name clients use. MaaS and KServe also build the model endpoint URLs from it.
+      hostname: maas.example.com
+      port: 443
+      protocol: HTTPS
+      allowedRoutes:
+        namespaces:
+          # Only namespaces with this label can attach HTTPRoutes. The OpenShift AI operator
+          # labels redhat-ai-gateway-infra (maas-api); stage 04 labels the model namespace.
+          from: Selector
+          selector:
+            matchLabels:
+              maas.opendatahub.io/gateway-access: "true"
+      tls:
+        mode: Terminate
+        certificateRefs:
+          # Certificate for the hostname above, see tls-secret-template.yaml.
+          - group: ""
+            kind: Secret
+            name: maas-gateway-tls

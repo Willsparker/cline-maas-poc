@@ -1,0 +1,9 @@
+# GatewayClass for the OpenShift Gateway API implementation. When it is created, the ingress
+# operator installs istiod in openshift-ingress and deploys one Envoy proxy per Gateway.
+# Skip this file if `oc get gatewayclass openshift-default` already exists.
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: openshift-default
+spec:
+  controllerName: openshift.io/gateway-controller/v1

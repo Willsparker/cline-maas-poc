@@ -1,0 +1,26 @@
+# A dedicated MetalLB address for the MaaS gateway, announced in layer 2 mode.
+# Requires the MetalLB Operator and a MetalLB instance in metallb-system (stage 00).
+# The address must be free and reachable from the clients on the node network.
+#
+# If MetalLB already has a suitable pool, remove this file from kustomization.yaml and put an
+# address from that pool in the patch instead. For BGP, replace the L2Advertisement with a
+# BGPAdvertisement and BGPPeer for your routers.
+apiVersion: metallb.io/v1beta1
+kind: IPAddressPool
+metadata:
+  name: maas-gateway
+  namespace: metallb-system
+spec:
+  addresses:
+    - 192.0.2.10/32
+  # Only Services that ask for this pool's address get it.
+  autoAssign: false
+---
+apiVersion: metallb.io/v1beta1
+kind: L2Advertisement
+metadata:
+  name: maas-gateway
+  namespace: metallb-system
+spec:
+  ipAddressPools:
+    - maas-gateway

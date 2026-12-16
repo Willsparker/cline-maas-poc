@@ -1,0 +1,23 @@
+# Gateway with a LoadBalancer Service whose address comes from MetalLB. Recommended for
+# platforms without a cloud load balancer. Afterwards create the DNS record
+#   maas.example.com  A  192.0.2.10
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../base
+  - ip-address-pool.yaml
+patches:
+  - target:
+      kind: ConfigMap
+      name: maas-gateway-options
+    patch: |-
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: maas-gateway-options
+      data:
+        service: |
+          metadata:
+            annotations:
+              # Fixed address, so that the DNS record does not change.
+              metallb.io/loadBalancerIPs: 192.0.2.10

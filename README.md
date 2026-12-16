@@ -55,7 +55,7 @@ idempotent and free of secrets.
 | 00 Operators | `manifests/00-operators/` | Operator subscriptions | planned |
 | 01 OpenShift AI | `manifests/01-rhoai/` | GitOps chart values, DSCInitialization, DataScienceCluster | planned |
 | 02 Identity | [`manifests/02-identity/`](manifests/02-identity/) | LDAP identity provider, group sync CronJob, OpenShift AI dashboard access | dashboard access **drafted**, LDAP planned |
-| 03 Gateway and MaaS | `manifests/03-gateway-maas/` | Gateway, Connectivity Link, MaaS with PostgreSQL | planned |
+| 03 Gateway and MaaS | [`manifests/03-gateway-maas/`](manifests/03-gateway-maas/) | Gateway with LoadBalancer, MetalLB or Route exposure; Connectivity Link, MaaS with PostgreSQL | gateway **drafted**, Connectivity Link and MaaS planned |
 | 04 Models | [`manifests/04-models/`](manifests/04-models/) | LLMInferenceService and MaaSModelRef for H200 and L40S | **drafted** |
 | 05 Subscriptions | [`manifests/05-subscriptions/`](manifests/05-subscriptions/) | Access policy, subscriptions and token limits per group | **drafted** |
 | 06 Usage logging | `manifests/06-usage-logging/` | LokiStack and MaaS usage logging | planned |
@@ -99,7 +99,9 @@ Models (Red Hat ModelCar images from `registry.redhat.io`):
 - GPU nodes with the NVIDIA GPU Operator and Node Feature Discovery; cert-manager, Leader Worker
   Set, Connectivity Link 1.4.4, Cluster Observability, OpenTelemetry and Loki operators.
   OpenShift Service Mesh 3 available in the mirrored catalog; Service Mesh 2 not installed.
-- A load balancer for the gateway (for example MetalLB, if the platform has none).
+- A load balancer address for the gateway (for example MetalLB, if the platform has none), a DNS
+  record and a TLS certificate for its hostname. Without a load balancer, stage 03 describes an
+  alternative through the default router.
 - User workload monitoring enabled.
 - An LDAP directory (for example Active Directory) reachable over LDAPS, with groups for
   administrators and each consumer team.

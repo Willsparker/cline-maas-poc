@@ -1,0 +1,26 @@
+# Overrides for the objects Istio generates for the Gateway (Deployment, Service, ...).
+# Each key is merged into the generated object of the same kind. The overlays in ../metallb
+# and ../clusterip-route add a `service` key.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: maas-gateway-options
+  namespace: openshift-ingress
+data:
+  deployment: |
+    spec:
+      template:
+        spec:
+          containers:
+          - name: istio-proxy
+            resources:
+              requests:
+                # 500m, not the default 100m: the generated HorizontalPodAutoscaler targets
+                # 80% CPU of the request. With the Kuadrant Wasm filters the proxy idles at
+                # about 150m to 270m (observed on the development cluster), so a 100m request
+                # keeps the autoscaler at its maximum of 10 pods.
+                cpu: 500m
+                memory: 256Mi
+              limits:
+                cpu: "2"
+                memory: 2Gi

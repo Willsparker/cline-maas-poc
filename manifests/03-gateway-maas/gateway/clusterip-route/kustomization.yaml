@@ -1,0 +1,36 @@
+# Alternative without a load balancer address: ClusterIP gateway Service behind a reencrypt
+# Route on the default router. Follows the "clusterip" mode of the upstream setup script.
+# Limitations: see the stage README. Not tested on the development cluster.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../base
+  - route.yaml
+patches:
+  - target:
+      kind: ConfigMap
+      name: maas-gateway-options
+    patch: |-
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: maas-gateway-options
+      data:
+        service: |
+          metadata:
+            annotations:
+              # The service CA operator writes a certificate for the Service into this Secret.
+              service.beta.openshift.io/serving-cert-secret-name: maas-gateway-service-tls
+          spec:
+            type: ClusterIP
+  - target:
+      kind: Gateway
+      name: maas-default-gateway
+    patch: |-
+      # As in the upstream sample: no listener hostname (upstream warns that hostname filters
+      # can cause TLS/SNI problems behind the router), and the service CA certificate.
+      - op: remove
+        path: /spec/listeners/0/hostname
+      - op: replace
+        path: /spec/listeners/0/tls/certificateRefs/0/name
+        value: maas-gateway-service-tls
