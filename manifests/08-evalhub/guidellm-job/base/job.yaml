@@ -37,6 +37,8 @@ spec:
                 --rate "$RATES" \
                 --max-seconds "$MAX_SECONDS" \
                 --warmup "$WARMUP" \
+                --rampup "$RAMPUP" \
+                --max-errors "$MAX_ERRORS" \
                 --backend-kwargs "$BACKEND_KWARGS" \
                 --output-dir "$out" \
                 --outputs json,csv \
@@ -66,6 +68,16 @@ spec:
             # Seconds at the start of each level that are not counted in the results.
             - name: WARMUP
               value: "20"
+            # Seconds over which the first requests of each level are spread. Without it, all
+            # requests of a level start at once. On the development cluster, 32 simultaneous
+            # requests made some gateway auth checks miss their 200 ms deadline (HTTP 500), and
+            # the instant retries of the benchmark loop turned that into an error storm.
+            - name: RAMPUP
+              value: "10"
+            # Stop a concurrency level after this many errors, so that a failing level does
+            # not flood the gateway. A level with errors is not a valid result.
+            - name: MAX_ERRORS
+              value: "50"
             # Gemma 4 thinks by default. GuideLLM measures TTFT and ITL on content tokens
             # only, so with thinking on, both read 0. This adds
             # chat_template_kwargs.enable_thinking=false to every request body.
@@ -83,12 +95,14 @@ spec:
             - name: TRANSFORMERS_OFFLINE
               value: "1"
           resources:
+            # GuideLLM keeps every request in memory until the end of the run. 4Gi was not
+            # enough for four levels of the shared-prefix workload.
             requests:
               cpu: "2"
-              memory: 2Gi
+              memory: 4Gi
             limits:
               cpu: "4"
-              memory: 4Gi
+              memory: 8Gi
           volumeMounts:
             - name: tokenizers
               mountPath: /tokenizers

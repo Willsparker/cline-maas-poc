@@ -140,6 +140,11 @@ Limits of Eval Hub in this release (verified against the source, see Sources):
   in stage 04), all output tokens are reasoning tokens. GuideLLM measures TTFT and ITL on
   content tokens only, so `mean_ttft_ms` and `mean_itl_ms` read 0. Throughput values are
   still valid.
+- **No ramp-up.** The adapter does not pass `rampup` either, so all requests of a job start
+  at the same moment. At the gateway, this can make some authorization checks miss their
+  deadline (HTTP 500, see stage 03, "Authorization under load"). On the development cluster,
+  concurrency 16 caused 7 to 8 failed requests at the start of each job; concurrency 32 turned
+  into an error storm with almost no successful requests.
 - `collections: []` in the EvalHub resource does not remove the default collections.
 
 ## Run a benchmark with the plain Job
@@ -158,6 +163,8 @@ The Job:
 
 - runs the concurrency levels in `RATES` one after the other, each for `MAX_SECONDS`, and
   ignores the first `WARMUP` seconds of each level;
+- spreads the first requests of each level over `RAMPUP` seconds, and stops a level after
+  `MAX_ERRORS` errors (a level with errors is not a valid result);
 - turns off thinking per request (`chat_template_kwargs.enable_thinking=false`), so that TTFT
   and ITL are measured;
 - writes `benchmarks.json` and `benchmarks.csv` to the PVC `benchmark-results`, one directory
@@ -181,7 +188,27 @@ tokens.
 
 ## Results on the development cluster
 
-See stage 07 for the comparison of the scheduler configurations.
+The comparison of the scheduler configurations, measured with the plain Job, is in
+[stage 07](../07-llmd-scaling/README.md#results-on-the-development-cluster).
+
+Eval Hub, shared-prefix workload, concurrency 16, 120 seconds, thinking on (Eval Hub cannot
+turn it off), on the same day:
+
+| Scheduler configuration | Requests/s | Output tok/s | Prompt tok/s | Mean TTFT, mean ITL |
+|---|---|---|---|---|
+| random | 0.29 | 39 | 2,012 | 0 (thinking, see above) |
+| intelligent | 0.42 | 57 | 2,883 | 0 (thinking, see above) |
+
+Both jobs had 7 to 8 failed requests at the start (no ramp-up, see above), which lowers the
+means. Use these values to check that Eval Hub works end to end, and the plain Job for the
+comparison.
+
+Other observations:
+
+- Pulling the GuideLLM image took about 2 minutes on the first run on a node.
+- GuideLLM keeps all requests, including failed ones, in memory until the end of the run.
+  With a 4Gi limit, the Job was killed (OOM) during an error storm with about 10,000 failed
+  requests. The Job now requests 4Gi with an 8Gi limit and stops a level after 50 errors.
 
 ## Sources
 
