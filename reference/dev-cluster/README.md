@@ -33,6 +33,10 @@ ImageDigestMirrorSet), has no H200 GPUs and no Active Directory, and runs Dev Sp
 | `maas/gateway.yaml` | GatewayClass `openshift-default`, gateway proxy resource options, Gateway `maas-default-gateway` |
 | `maas/postgres.yaml` | PostgreSQL 16 for the MaaS API key store (PVC, Service, Deployment; the Secrets are not exported) |
 | `maas/operator-created.yaml` | Objects the OpenShift AI operator created, for comparison: MaaS Config, MaasTenantConfig, AITenant, the default data science Gateway |
+| `benchmarks/` | NetworkPolicy that lets Eval Hub (namespace `maas-benchmarks`) reach the MaaS PostgreSQL |
+
+Which stage manifests from `manifests/` are applied on this cluster, and how the live objects
+differ from them, is listed in [`applied-manifests.md`](applied-manifests.md).
 
 ## How the files are cleaned
 
@@ -250,3 +254,22 @@ stand-in:
    [stage 05](../../manifests/05-subscriptions/README.md#observed-on-the-development-cluster).
 
 Each test user logged in with `oc` and showed the expected groups.
+
+## Running the scaling benchmarks on the development cluster
+
+On 16 December 2026, stages 07 and 08 were applied for the scaling use case:
+
+1. **Eval Hub database:** role and database `evalhub` in the MaaS PostgreSQL
+   (`redhat-ods-applications`, PostgreSQL 16, no TLS, so `sslmode=disable` in the Secret
+   `evalhub-db`). The namespace has a NetworkPolicy that blocks other namespaces, and the Eval
+   Hub server failed its readiness check with a database dial timeout until
+   `benchmarks/evalhub-db-networkpolicy.yaml` was added.
+2. **Stage 08** applied as described in its README: namespace, Eval Hub, tokenizer copy, the
+   GuideLLM provider registered through the API, a MaaS API key of `maas-admin` (subscription
+   `admins`) in the Secret `maas-api-key`.
+3. **Stage 07:** the scheduler configuration was switched between `random` and `intelligent`
+   with the overlays while no benchmark ran. `intelligent` is applied again.
+4. **Benchmarks:** the plain GuideLLM Job and Eval Hub jobs, about 80 minutes of load in
+   total. The results are in the READMEs of
+   [stage 07](../../manifests/07-llmd-scaling/README.md#results-on-the-development-cluster) and
+   [stage 08](../../manifests/08-evalhub/README.md#results-on-the-development-cluster).
