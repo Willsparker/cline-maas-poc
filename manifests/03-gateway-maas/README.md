@@ -152,3 +152,35 @@ equivalent of `base/`, created on 10 December by following the community guide (
 
 `metallb/` and `clusterip-route/` were only checked with `oc kustomize` and a server-side dry
 run (the development cluster has no MetalLB).
+
+## Authorization under load
+
+Every model request passes an Authorino check before it reaches the model. Connectivity Link
+configures the gateway's wasm module with a 200 ms deadline for that check and
+`failureMode: deny`: a check that takes longer fails the request with HTTP 500 and a short
+body, without reaching the model. Rate limit checks use 100 ms with `failureMode: allow`.
+See the `kuadrant-maas-default-gateway` EnvoyFilter in `openshift-ingress` (read-only):
+
+```bash
+oc get envoyfilter -n openshift-ingress kuadrant-maas-default-gateway -o yaml \
+  | grep -o '"auth-service":{[^}]*}'
+```
+
+Observed on the development cluster during the stage 07 benchmarks (one Authorino replica,
+no resource requests, default log level):
+
+- When 16 or 32 long requests started at the same moment, some checks missed the deadline
+  and those requests failed with 500. Spreading the start of the requests over 10 seconds
+  avoided it.
+- A client that retries at once turns a few failures into a storm: a failed request returns
+  in about 200 ms, the client sends the next one, and Authorino ran at about 12 CPU cores
+  while almost every request failed. maas-api (API key validation) and PostgreSQL stayed fast.
+
+For the target cluster, to test before the load tests:
+
+- More Authorino replicas (`spec.replicas` of the Authorino resource in `kuadrant-system`;
+  check whether the Kuadrant operator keeps the change) and a lower log level (`spec.logLevel`).
+  Expected result: no HTTP 500 at 32 simultaneous requests.
+- Whether the 200 ms deadline can be changed in this Connectivity Link release.
+- Watch for HTTP 500 with upstream host `-` in the gateway access log, and for
+  `gRPC status code is not OK` from `kuadrant_wasm_shim` in the gateway proxy log.

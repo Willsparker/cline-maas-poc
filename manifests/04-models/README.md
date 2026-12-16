@@ -125,9 +125,10 @@ when the new pod is ready. Tested on the development cluster with the L40S Gemma
 configuration; vLLM logs the endpoint at startup (`otlp_traces_endpoint`). See
 [the development cluster notes](../../reference/dev-cluster/README.md#enabling-tracing-on-the-development-cluster).
 
-## Round-robin baseline for the llm-d comparison
+## Baseline for the llm-d comparison
 
-All manifests enable the llm-d endpoint picker (`router.scheduler: {}`). For the baseline,
-stage 07 deploys the same model without `scheduler`. In that case the gateway sends traffic to
-the workload Service and the gateway proxy chooses the endpoint, by default with least-request
-balancing, not strict round-robin. Stage 07 documents how the baseline is configured.
+All manifests enable the llm-d endpoint picker (`router.scheduler: {}`) with the default,
+prefix-aware configuration. For the baseline, stage 07 keeps the endpoint picker and switches
+it to a configuration with only a random picker (the endpoint picker has no round-robin
+picker). The model and its vLLM pods stay unchanged; only the scheduler pod restarts. See
+[stage 07](../07-llmd-scaling/).
