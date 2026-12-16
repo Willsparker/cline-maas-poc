@@ -1,0 +1,10 @@
+period_start,period_end,cost_center,subscription,user,model,requests,prompt_tokens,completion_tokens
+2026-11-01,2026-12-01,admins,admins,admin-1,gemma-4-31b,85,1912400,41250
+2026-11-01,2026-12-01,admins,admins,admin-1,gpt-oss-120b,40,806300,37900
+2026-11-01,2026-12-01,team-a,team-a,user-a1,gemma-4-31b,1210,34870500,482300
+2026-11-01,2026-12-01,team-a,team-a,user-a1,gpt-oss-120b,260,6904100,151700
+2026-11-01,2026-12-01,team-a,team-a,user-a2,gemma-4-31b,640,17215600,248900
+2026-11-01,2026-12-01,team-a,team-a,user-a3,gpt-oss-120b,310,8402700,196400
+2026-11-01,2026-12-01,team-b,team-b,user-b1,gemma-4-31b,150,3604200,61800
+2026-11-01,2026-12-01,team-b,team-b,user-b2,gemma-4-31b,95,2140900,38700
+2026-11-01,2026-12-01,team-b,team-b,user-b2,gpt-oss-120b,30,652800,21400
