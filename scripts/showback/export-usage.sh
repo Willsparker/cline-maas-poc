@@ -100,16 +100,27 @@ selector='{service_name="models-as-a-service"} | response_code="200"'
 by='subscription, user_id, model'
 
 query() {
-  curl -sS --fail-with-body "${CURL_TLS[@]}" -G \
+  local status
+  status=$(curl -sS "${CURL_TLS[@]}" -G -o "$2" -w '%{http_code}' \
     -H "Authorization: Bearer ${token}" \
     --data-urlencode "query=$1" \
     --data-urlencode "time=${end_s}" \
-    "$base" > "$2"
+    "$base") || { echo "Request to ${base} failed." >&2; exit 1; }
+  if [[ "$status" != "200" ]]; then
+    echo "LokiStack query failed with HTTP ${status}:" >&2
+    echo "  query: $1" >&2
+    echo "  response: $(head -c 2000 "$2")" >&2
+    exit 1
+  fi
 }
 
+# unwrap fails the whole query (HTTP 400, SampleExtractionErr) as soon as one record has a token
+# field that is not a number. | __error__="" skips such records instead; the last query counts
+# them so that the export can warn about requests whose tokens are not charged.
 query "sum by (${by}) (count_over_time(${selector} [${range_s}s]))" "$tmp/requests.json"
-query "sum by (${by}) (sum_over_time(${selector} | unwrap tokens_prompt [${range_s}s]))" "$tmp/prompt.json"
-query "sum by (${by}) (sum_over_time(${selector} | unwrap tokens_completion [${range_s}s]))" "$tmp/completion.json"
+query "sum by (${by}) (sum_over_time(${selector} | unwrap tokens_prompt | __error__=\"\" [${range_s}s]))" "$tmp/prompt.json"
+query "sum by (${by}) (sum_over_time(${selector} | unwrap tokens_completion | __error__=\"\" [${range_s}s]))" "$tmp/completion.json"
+query "sum by (${by}) (count_over_time(${selector} | tokens_prompt!~\"[0-9]+\" or tokens_completion!~\"[0-9]+\" [${range_s}s]))" "$tmp/no-tokens.json"
 
 python3 - "$tmp" "$START" "$END" <<'EOF'
 import csv, json, sys
@@ -124,7 +135,7 @@ with open(f"{tmp}/cost-centers.tsv") as f:
             cost_centers[name] = cc
 
 rows = {}
-for column in ("requests", "prompt", "completion"):
+for column in ("requests", "prompt", "completion", "no-tokens"):
     with open(f"{tmp}/{column}.json") as f:
         data = json.load(f)
     if data.get("status") != "success":
@@ -132,8 +143,16 @@ for column in ("requests", "prompt", "completion"):
     for r in data["data"]["result"]:
         m = r["metric"]
         key = (m.get("subscription", ""), m.get("user_id", ""), m.get("model", ""))
-        rows.setdefault(key, {"requests": 0, "prompt": 0, "completion": 0})
+        rows.setdefault(key, {"requests": 0, "prompt": 0, "completion": 0, "no-tokens": 0})
         rows[key][column] = int(float(r["value"][1]))
+
+skipped = {k: v["no-tokens"] for k, v in rows.items() if v["no-tokens"]}
+if skipped:
+    print(f"Warning: {sum(skipped.values())} successful request(s) have no numeric token counts in the "
+          "usage logs (for example streamed requests without stream_options.include_usage). They are "
+          "included in 'requests' but their tokens are not counted:", file=sys.stderr)
+    for (sub, user, model), n in sorted(skipped.items()):
+        print(f"  subscription={sub} user={user} model={model}: {n}", file=sys.stderr)
 
 out = csv.writer(sys.stdout, lineterminator="\n")
 out.writerow(["period_start", "period_end", "cost_center", "subscription", "user", "model",

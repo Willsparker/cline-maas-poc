@@ -1,7 +1,7 @@
 # Stage manifests applied on the development cluster
 
 Which kustomizations in [`manifests/`](../../manifests/) are applied on the development cluster,
-and whether the live objects match the manifests. State on **16 December 2026**.
+and whether the live objects match the manifests. State on **16 December 2026** (stage 09 updated in the evening, after it was deployed).
 
 How it was checked, with read-only commands and server-side dry runs (nothing changed):
 
@@ -38,7 +38,10 @@ from the manifest. **not applied** = none of the objects of the kustomization ex
 | `08-evalhub/tokenizer` | applied | Job `copy-tokenizer-gemma-4-31b` completed. |
 | `08-evalhub/guidellm-job/base` | partly | ConfigMap `trusted-ca` and PVC `benchmark-results` exist. The Job `guidellm-shared-prefix` does not. A benchmark Job with the same command ran under another name (`gl-random-shared-prefix`). |
 | `08-evalhub/guidellm-job/no-prefix` | partly | Shares the ConfigMap and PVC with `base`; the Job `guidellm-no-prefix` does not exist. |
-| `09-guardrails/*` | not applied | Namespace `maas-guardrails`, guarded model and `guardrails-service` access do not exist. The topic policy was tested against the unguarded model only (see the [stage README](../../manifests/09-guardrails/README.md)). |
+| `09-guardrails/guarded-model/l40s` | applied | With the cluster's apps domain in place of `apps.example.com`. Credential Secret created from the template with the `maas-gateway-caller` token. |
+| `09-guardrails/maas-access/l40s` | applied | The MaaS controller removes the empty `users: []` lists. The group `guardrails-service` does not exist: the MaaS key in `maas-api-key` belongs to another account and subscription. |
+| `09-guardrails/topic-moderation/l40s` | applied | `config.yaml` with the cluster's MaaS hostname and `http://` in `base_url` (the dev Gateway's extra HTTP listener). Service and Route were deleted once so that the operator recreated them with auth. Test results in the [stage README](../../manifests/09-guardrails/README.md). |
+| `09-guardrails/*/h200` | not applied | No H200 GPUs. |
 
 ## Differences in detail
 

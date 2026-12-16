@@ -1,9 +1,13 @@
 # The identity the MaaS gateway uses to call the guardrails server.
 #
 # kube-rbac-proxy in front of the server checks each request's bearer token with a TokenReview
-# and a SubjectAccessReview for "get" on services/topic-moderation-service in this namespace
-# (operator template kube-rbac-proxy-config.tmpl.yaml; the name has the suffix -service, the
-# Service itself is called topic-moderation). This Role grants exactly that and nothing else.
+# and a SubjectAccessReview for "get" on services in this namespace. The operator's proxy
+# configuration (template kube-rbac-proxy-config.tmpl.yaml) also sets
+# resourceName: topic-moderation-service, but kube-rbac-proxy calls that field "name"
+# (brancz/kube-rbac-proxy, pkg/authorization/rewrite/rewrite.go), so the name is ignored and the
+# check covers all services in the namespace. A Role limited with resourceNames is therefore
+# denied (HTTP 403, observed on a 3.5.2 cluster). This Role grants "get" on services in this
+# namespace only: reading Service objects in maas-guardrails, nothing else.
 #
 # The token goes into the ExternalProvider credential Secret in maas-models (see
 # guarded-model/h200/topic-moderation-credentials.template.yaml). The payload processor sends it
@@ -21,7 +25,6 @@ metadata:
 rules:
   - apiGroups: [""]
     resources: ["services"]
-    resourceNames: ["topic-moderation-service"]
     verbs: ["get"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1

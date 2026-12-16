@@ -18,7 +18,9 @@ tokens). Real prices are an internal decision; see [Choosing a price](#choosing-
   (stage 06). Every inference request writes one record with `user_id`, `subscription`, `model`,
   `response_code` and `tokens_prompt`, `tokens_completion`, `tokens_total`. The export sums them
   over the period with LogQL and keeps successful requests (HTTP 200) only. Failed requests carry
-  no tokens.
+  no tokens. Some successful requests are logged with `-` instead of token counts (see
+  [Limitations](#limitations)); the export counts them as requests, skips their tokens and prints
+  a warning per user and model.
 - **Cost center per subscription:** `spec.tokenMetadata.costCenter` of each `MaaSSubscription`
   (stage 05), read with `oc get` at export time. The usage logs carry the subscription name but
   not the cost center.
@@ -151,11 +153,20 @@ Connectivity Link 1.4.4, model `gemma-4-31b-l40s`) for 9 to 17 December:
   returned HTTP 200 with 0 tokens. `showback.py` left them out.
 - Prompt tokens were 98.4 % of all tokens, about 23,000 tokens per request.
 
+A second run on the same day for 9 to 19 December first failed with
+`curl: (22) The requested URL returned error: 400`. Loki rejected the sum because 60 new records
+had `tokens_prompt="-"` (`SampleExtractionErr`, `strconv.ParseFloat: parsing "-"`). The script
+now skips such records (`| unwrap ... | __error__=""`), warns about them, and prints the Loki
+error message if a query still fails. After the fix the totals again matched the Limitador
+counters exactly for every user, so Limitador had not counted these requests either.
+
 ## Limitations
 
-- **Streamed requests** are counted only when the client asks for usage
-  (`stream_options.include_usage`). Expected (to test): a streamed request without it appears
-  with 0 tokens and is not charged.
+- **Requests without token counts.** Some successful chat completions are logged with `-` as
+  token counts and are not counted by Limitador either: they are not charged, and they do not
+  count against the token limits. The likely cause is a streamed request without
+  `stream_options.include_usage` (to test: send one streamed request without it and expect one
+  record with `-`). The export warns with the number of such requests per user and model.
 - **No breakdown per API key.** `key_id` and `key_name` are `-` in the usage logs with
   Connectivity Link 1.4.4 (see [the development cluster reference](../../reference/dev-cluster/README.md)).
 - **Cost center at export time.** If `tokenMetadata.costCenter` changed during the period, the
