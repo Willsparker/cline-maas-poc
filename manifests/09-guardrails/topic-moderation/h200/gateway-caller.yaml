@@ -1,0 +1,48 @@
+# The identity the MaaS gateway uses to call the guardrails server.
+#
+# kube-rbac-proxy in front of the server checks each request's bearer token with a TokenReview
+# and a SubjectAccessReview for "get" on services/topic-moderation-service in this namespace
+# (operator template kube-rbac-proxy-config.tmpl.yaml; the name has the suffix -service, the
+# Service itself is called topic-moderation). This Role grants exactly that and nothing else.
+#
+# The token goes into the ExternalProvider credential Secret in maas-models (see
+# guarded-model/h200/topic-moderation-credentials.template.yaml). The payload processor sends it
+# as "Authorization: Bearer ..." on every guarded request. Anyone holding the token can call the
+# guardrails server directly, so treat it like the guardrails service account's MaaS key.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: maas-gateway-caller
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: topic-moderation-caller
+rules:
+  - apiGroups: [""]
+    resources: ["services"]
+    resourceNames: ["topic-moderation-service"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: maas-gateway-caller
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: topic-moderation-caller
+subjects:
+  - kind: ServiceAccount
+    name: maas-gateway-caller
+---
+# Long-lived token for the service account. Contains no data in git: the token controller fills
+# in "token" after the Secret is created. To rotate the token, delete this Secret, apply the stage
+# again and copy the new token (see the README).
+apiVersion: v1
+kind: Secret
+metadata:
+  name: maas-gateway-caller-token
+  annotations:
+    kubernetes.io/service-account.name: maas-gateway-caller
+type: kubernetes.io/service-account-token

@@ -1,0 +1,13 @@
+# Development cluster only: S3 bucket for the tokenizer (stage 08, "Tokenizer through S3"),
+# from OpenShift Data Foundation (Multicloud Object Gateway). The claim creates a Secret and a
+# ConfigMap of the same name with the credentials and the bucket name. The Secret test-data-s3
+# was created from them, with AWS_DEFAULT_REGION us-east-1 and AWS_S3_ENDPOINT set to the
+# external route of the s3 service in openshift-storage (its certificate is publicly trusted).
+apiVersion: objectbucket.io/v1alpha1
+kind: ObjectBucketClaim
+metadata:
+  name: benchmark-test-data
+  namespace: maas-benchmarks
+spec:
+  generateBucketName: benchmark-test-data
+  storageClassName: openshift-storage.noobaa.io

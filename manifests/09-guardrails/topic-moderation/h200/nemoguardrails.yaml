@@ -1,19 +1,28 @@
 # NeMo Guardrails server, managed by the TrustyAI operator (DataScienceCluster component
-# trustyai: Managed). The operator creates a Deployment, a Service (port 80 to 8000) and a Route.
-# The server image comes from the operator configuration (key nemo-guardrails-image in
-# trustyai-service-operator-config), so it is the mirrored image of the installed release.
+# trustyai: Managed). The server image comes from the operator configuration (key
+# nemo-guardrails-image in trustyai-service-operator-config), so it is the mirrored image of the
+# installed release.
 #
 # Clients do not call this server directly. The MaaS gateway forwards requests for the model
-# gemma-4-31b-guarded to the Service (guarded-model/), after API key, subscription and access
-# checks. networkpolicy.yaml admits only the MaaS gateway pods, which also blocks the Route the
-# operator always creates.
+# gemma-4-31b-guarded to the Route of this server (guarded-model/), after API key, subscription
+# and access checks.
 #
-# No security.opendatahub.io/enable-auth annotation: kube-rbac-proxy would expect an OpenShift
-# token, but the gateway sends the fixed credential of the ExternalProvider.
+# Auth is on. The operator then adds kube-rbac-proxy in front of the server (Service port 443 to
+# 8443, TLS with a service CA certificate), creates a reencrypt Route, and a service account with
+# the auth delegator role for the proxy. The proxy admits only callers allowed to "get"
+# services/topic-moderation-service in this namespace: the service account maas-gateway-caller
+# (gateway-caller.yaml), whose token the MaaS gateway sends. Without auth, anyone who reaches the
+# Route could use the models with the guardrails service account's MaaS key, without MaaS access
+# control, token limits or attribution.
+#
+# Source: red-hat-data-services/trustyai-service-operator, branch rhoai-3.5,
+# controllers/nemo_guardrails/ (nemoguardrail_controller.go, templates/).
 apiVersion: trustyai.opendatahub.io/v1alpha1
 kind: NemoGuardrails
 metadata:
   name: topic-moderation
+  annotations:
+    security.opendatahub.io/enable-auth: "true"
 spec:
   # The CRD has no resources field. One replica is enough for a PoC: the pod only forwards
   # requests and runs the check calls; the models do the work.

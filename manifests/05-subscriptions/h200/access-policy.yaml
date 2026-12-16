@@ -1,6 +1,7 @@
 # Who may call which model. A user needs a matching access policy AND a subscription.
 # Several policies can reference the same model; matching any one of them grants access.
-# Keep the model order (Gemma first, gpt-oss second): the l40s overlay patches by position.
+# Keep the model order (Gemma first, gpt-oss second): the l40s and h200-l40s overlays patch by
+# position.
 apiVersion: maas.opendatahub.io/v1alpha1
 kind: MaaSAuthPolicy
 metadata:

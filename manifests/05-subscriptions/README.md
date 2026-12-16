@@ -16,6 +16,7 @@ Who may call which model, and with how many tokens. A user needs both:
 |---|---|
 | `h200/` | `gemma-4-31b`, `gpt-oss-120b` |
 | `l40s/` | `gemma-4-31b-l40s` (overlay of `h200/` for a single 4x L40S node) |
+| `h200-l40s/` | `gemma-4-31b`, `gemma-4-31b-l40s` (overlay of `h200/` for `04-models/h200-l40s/`) |
 
 The limits are examples. Size them to the number of users and the GPU capacity.
 
@@ -49,7 +50,7 @@ development cluster (OpenShift AI 3.5.2):
 ## Apply and check
 
 ```bash
-oc kustomize manifests/05-subscriptions/h200    # review
+oc kustomize manifests/05-subscriptions/h200    # review (or l40s, h200-l40s)
 oc apply -k manifests/05-subscriptions/h200
 
 # Read-only checks

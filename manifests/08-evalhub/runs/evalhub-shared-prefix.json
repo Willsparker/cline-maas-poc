@@ -1,27 +1,41 @@
 {
-  "name": "gemma-4-31b-l40s-shared-prefix-c16",
-  "description": "GuideLLM, shared-prefix workload, 16 concurrent requests",
-  "tags": ["routing-intelligent"],
+  "name": "gemma-4-31b-l40s-shared-prefix-c@RATE@-@PICKER@",
+  "description": "GuideLLM, shared-prefix workload, @RATE@ concurrent requests, endpoint picker @PICKER@",
+  "tags": [
+    "@PICKER@",
+    "shared-prefix"
+  ],
   "model": {
     "url": "https://maas.example.com/maas-models/gemma-4-31b-l40s/v1",
     "name": "gemma-4-31b-l40s",
-    "auth": {"secret_ref": "maas-api-key"}
+    "auth": {
+      "secret_ref": "maas-api-key"
+    }
   },
   "benchmarks": [
     {
       "id": "concurrent",
       "provider_id": "<provider-id>",
-      "test_data_ref": {"pvc": {"claim_name": "tokenizers", "sub_path": "gemma-4-31b"}},
+      "test_data_ref": {
+        "s3": {
+          "bucket": "<bucket>",
+          "key": "gemma-4-31b/",
+          "secret_ref": "test-data-s3"
+        }
+      },
       "parameters": {
         "profile": "concurrent",
-        "rate": "16",
+        "rate": "@RATE@",
         "max_seconds": 120,
         "warmup": "20",
         "request_type": "chat_completions",
         "processor": "/test_data",
         "data": "{\"prompt_tokens\": 512, \"output_tokens\": 128, \"prefix_buckets\": [{\"bucket_weight\": 100, \"prefix_count\": 80, \"prefix_tokens\": 6000}]}",
         "outputs": "json,csv",
-        "backend_kwargs": {"validate_backend": false, "timeout": 300}
+        "backend_kwargs": {
+          "validate_backend": false,
+          "timeout": 300
+        }
       }
     }
   ]

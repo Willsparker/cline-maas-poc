@@ -19,8 +19,8 @@ spec:
   # still loads its three default collections; they are not used here.
   collections: []
   database:
-    # PostgreSQL keeps the job history. Without a database the server does not start; the
-    # SQLite alternative is in memory only and loses all results when the pod restarts.
-    type: postgresql
-    # Secret with key db-url, see db-secret-template.yaml.
-    secret: evalhub-db
+    # SQLite inside the Eval Hub pod: no database server, Secret or NetworkPolicy to set up.
+    # The job history and the registered provider are lost when the pod restarts, so export
+    # the job list after the benchmarks (see the README). For a durable history, use
+    # PostgreSQL instead: ../evalhub-postgresql (overlay) with db-secret-template.yaml.
+    type: sqlite

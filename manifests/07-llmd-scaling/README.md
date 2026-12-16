@@ -65,12 +65,17 @@ What happens on a switch (observed on the development cluster):
 For each configuration:
 
 1. Apply the configuration and wait until the scheduler pod is ready.
-2. Run the shared-prefix and the no-prefix workloads with the plain GuideLLM Job (stage 08),
-   each with a new `SEED`. Keep the ramp-up (`RAMPUP`): without it, the simultaneous start of
-   all requests can fail authorization checks at the gateway (stage 03, "Authorization under
-   load"). Optionally run the shared-prefix workload with Eval Hub.
-3. Note the start and end of each concurrency level (in `benchmarks.json`, or the summary
-   table in the Job log).
+2. Run the Eval Hub jobs of stage 08 ("Run the benchmarks"): a warm-up job, then the
+   shared-prefix workload at concurrency 4, 8 and 16 and the no-prefix workload at 16, one job
+   at a time. Thinking stays on; the latency percentiles come from vLLM.
+3. After both configurations, run `scripts/benchmarks/evalhub-report.py`: it reads the Eval Hub
+   jobs and the vLLM metrics for the measured window of each job and prints the comparison
+   table (stage 08, "Results").
+
+Stay at 16 concurrent requests or below with Eval Hub: its jobs start all requests at once,
+which can fail authorization checks at the gateway (stage 03, "Authorization under load"). For
+higher concurrency, use the optional plain GuideLLM Job of stage 08, which has a ramp-up
+(`RAMPUP`), with a new `SEED` per run.
 
 Leave `l40s/intelligent/` applied at the end.
 

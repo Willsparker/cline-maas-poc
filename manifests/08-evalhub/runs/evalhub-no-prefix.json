@@ -1,0 +1,42 @@
+{
+  "name": "gemma-4-31b-l40s-no-prefix-c@RATE@-@PICKER@",
+  "description": "GuideLLM, no-prefix workload, @RATE@ concurrent requests, endpoint picker @PICKER@",
+  "tags": [
+    "@PICKER@",
+    "no-prefix"
+  ],
+  "model": {
+    "url": "https://maas.example.com/maas-models/gemma-4-31b-l40s/v1",
+    "name": "gemma-4-31b-l40s",
+    "auth": {
+      "secret_ref": "maas-api-key"
+    }
+  },
+  "benchmarks": [
+    {
+      "id": "concurrent",
+      "provider_id": "<provider-id>",
+      "test_data_ref": {
+        "s3": {
+          "bucket": "<bucket>",
+          "key": "gemma-4-31b/",
+          "secret_ref": "test-data-s3"
+        }
+      },
+      "parameters": {
+        "profile": "concurrent",
+        "rate": "@RATE@",
+        "max_seconds": 120,
+        "warmup": "20",
+        "request_type": "chat_completions",
+        "processor": "/test_data",
+        "data": "{\"prompt_tokens\": 4096, \"output_tokens\": 128}",
+        "outputs": "json,csv",
+        "backend_kwargs": {
+          "validate_backend": false,
+          "timeout": 300
+        }
+      }
+    }
+  ]
+}

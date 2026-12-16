@@ -10,9 +10,9 @@
         "main.py"
       ],
       "CPURequest": "2",
-      "MemoryRequest": "2Gi",
+      "MemoryRequest": "4Gi",
       "CPULimit": "4",
-      "MemoryLimit": "4Gi",
+      "MemoryLimit": "8Gi",
       "env": [
         {
           "name": "HF_HUB_OFFLINE",

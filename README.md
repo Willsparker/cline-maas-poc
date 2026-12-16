@@ -62,11 +62,12 @@ idempotent and free of secrets.
 | 05 Subscriptions | [`manifests/05-subscriptions/`](manifests/05-subscriptions/) | Access policy, subscriptions and token limits per group | **drafted** |
 | 06 Usage logging | [`manifests/06-usage-logging/`](manifests/06-usage-logging/) | LokiStack and MaaS usage logging; forwarding of API key events and API audit events | audit forwarding **drafted**, LokiStack and usage logging planned |
 | 07 Scaling | [`manifests/07-llmd-scaling/`](manifests/07-llmd-scaling/) | Endpoint picker configurations: random baseline and prefix-aware llm-d scheduling, with switching procedure and metrics | **drafted** |
-| 08 Eval Hub | [`manifests/08-evalhub/`](manifests/08-evalhub/) | Eval Hub with a mirrored GuideLLM provider, plain GuideLLM Job, benchmark workloads | **drafted** |
+| 08 Eval Hub | [`manifests/08-evalhub/`](manifests/08-evalhub/) | Eval Hub (SQLite) with a mirrored GuideLLM provider, tokenizer through S3, benchmark workloads, optional plain GuideLLM Job | **drafted**, tested on dev cluster |
 | 09 Guardrails (optional) | [`manifests/09-guardrails/`](manifests/09-guardrails/) | Guarded model variant behind NeMo Guardrails topic moderation, next to the unguarded model | **drafted** |
 | Client samples | `clients/` | Cline provider settings, MCP server configuration | planned |
 | Runbooks | [`docs/acceptance/`](docs/acceptance/) | One runbook and test procedure per acceptance criterion | auditability **drafted**, others planned |
 | Audit evidence export | [`scripts/audit-evidence.py`](scripts/audit-evidence.py) | Read-only export of the API key trail, key events, usage per user and admin changes | **tested on dev cluster** |
+| Benchmark report | [`scripts/benchmarks/`](scripts/benchmarks/) | Read-only report for the Eval Hub GuideLLM jobs, with P50 and P99 from the vLLM metrics | **tested on dev cluster** |
 | Usage export and showback | [`scripts/showback/`](scripts/showback/) | Usage export from the MaaS usage logs and example showback per cost center, user and model (price per 1,000 tokens as parameter, worked example at 1 EUR) | **drafted**, export tested on dev cluster |
 | Code transformation samples | [`samples/code-transformation/`](samples/code-transformation/) | Legacy PowerShell, netsh and Bash scripts to transform; Cline results for PS-1, SH-2 and SH-3 in [`transformed/`](samples/code-transformation/transformed/) | **drafted**, 3 of 10 transformed |
 | Network troubleshooting samples | [`samples/network-troubleshooting/`](samples/network-troubleshooting/) | Synthetic network logs with planted incidents for an agent to investigate through the Splunk MCP Server | **drafted** |

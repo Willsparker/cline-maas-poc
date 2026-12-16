@@ -1,14 +1,17 @@
-# Only the MaaS gateway may reach the guardrails server. Everything else is denied, including the
-# default OpenShift router behind the operator-created Route, other gateways in openshift-ingress
-# and pods in other namespaces. This is what keeps the guarded path behind MaaS: the server itself
-# has no authentication and calls the models with the guardrails service account's key.
+# Only the OpenShift router may reach the guardrails pod, and only on the kube-rbac-proxy port.
 #
-# The label is set by the Gateway API controller on the pods of the Gateway maas-default-gateway.
-# Check with: oc get pods -n openshift-ingress -l gateway.networking.k8s.io/gateway-name=maas-default-gateway
+# The MaaS gateway reaches the server through its Route (guarded-model/), so the router is the
+# only direct client. The server port 8000 is not admitted at all: every request has to pass
+# kube-rbac-proxy (8443), which checks the token of the maas-gateway-caller service account.
+#
+# The router namespace carries the label network.openshift.io/policy-group=ingress. This selector
+# also works when the routers run on the host network. It admits every pod in openshift-ingress,
+# including the MaaS gateway pods; the token check in kube-rbac-proxy is what restricts callers.
+# Kubelet health probes are not affected.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: topic-moderation-from-maas-gateway
+  name: topic-moderation-from-router
 spec:
   podSelector:
     matchLabels:
@@ -19,10 +22,7 @@ spec:
     - from:
         - namespaceSelector:
             matchLabels:
-              kubernetes.io/metadata.name: openshift-ingress
-          podSelector:
-            matchLabels:
-              gateway.networking.k8s.io/gateway-name: maas-default-gateway
+              network.openshift.io/policy-group: ingress
       ports:
         - protocol: TCP
-          port: 8000
+          port: 8443

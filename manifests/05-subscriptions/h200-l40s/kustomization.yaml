@@ -1,0 +1,18 @@
+# Same policies and subscriptions for the two Gemma deployments of
+# ../../04-models/h200-l40s: gemma-4-31b (H200) and gemma-4-31b-l40s (L40S).
+# Replaces gpt-oss-120b (second model in ../h200) with gemma-4-31b-l40s; the token limits
+# stay the same per model.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../h200
+patches:
+  - target:
+      group: maas.opendatahub.io
+    patch: |-
+      - op: test
+        path: /spec/modelRefs/1/name
+        value: gpt-oss-120b
+      - op: replace
+        path: /spec/modelRefs/1/name
+        value: gemma-4-31b-l40s

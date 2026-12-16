@@ -1,0 +1,16 @@
+# Eval Hub with PostgreSQL instead of SQLite: the job history survives restarts of the Eval Hub
+# pod. Needs a database and the Secret evalhub-db (key db-url, see ../evalhub/db-secret-template.yaml).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../evalhub
+patches:
+  - target:
+      kind: EvalHub
+      name: evalhub
+    patch: |-
+      - op: replace
+        path: /spec/database
+        value:
+          type: postgresql
+          secret: evalhub-db

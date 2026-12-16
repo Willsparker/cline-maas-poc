@@ -13,6 +13,26 @@
 The name in brackets is the model name clients send. Each L40S directory needs four L40S GPUs,
 so on a single 4x L40S node deploy one of them at a time.
 
+`h200-l40s/` combines two Gemma deployments for a cluster with both GPU types:
+
+| Model name | Accelerator | Replicas x GPUs | Context | Status |
+|---|---|---|---|---|
+| `gemma-4-31b` | H200, FP8-block | 1 x 1 | 131072 | Red Hat validated configuration |
+| `gemma-4-31b-l40s` | L40S, FP8-dynamic | 1 x 2 (TP 2) | 65536 | Not validated by Red Hat; runs on the development cluster with two replicas |
+
+`h200-l40s/gemma-4-31b-h200-l40s.yaml` is a dedicated manifest with both deployments. They
+match `h200/gemma-4-31b.yaml` and `l40s/gemma-4-31b/`, except that the L40S deployment runs
+one replica; keep them in sync when you change one of them. The resources have the same
+names as in those directories, so apply only one directory per model. It needs one free H200 and two free L40S GPUs on one
+node. The L40S variant uses FP8-dynamic because vLLM has no native FP8-block kernel for L40S
+(see the comments in its manifest). The two deployments differ in quantisation, context length
+and speed, so clients see two models, not one model with two backends. Use
+`05-subscriptions/h200-l40s/` for access and token limits.
+
+If the L40S model was switched with a stage 07 overlay before, applying `h200-l40s/` removes
+the scheduler configuration reference, but KServe keeps the last configuration. Apply
+`07-llmd-scaling/l40s/intelligent/` first to return to the default.
+
 Versions: OpenShift AI 3.5.2 with the vLLM image referenced by the operator (Red Hat AI
 Inference 3.5, vLLM 0.24.0). The manifests do not set `image`, so the operator's mirrored
 image is used.
@@ -44,7 +64,7 @@ The `args` of the `main` container are appended to that command line.
 ## Apply and check
 
 ```bash
-# Review first
+# Review first (or h200-l40s, l40s/gemma-4-31b, l40s/gpt-oss-120b)
 oc kustomize manifests/04-models/h200
 
 # Apply (platform owners)

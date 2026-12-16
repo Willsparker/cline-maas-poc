@@ -3,18 +3,7 @@ kind: Kustomization
 namespace: maas-models
 resources:
   - guarded-model.yaml
-# The ExternalProvider requires a credential Secret, and the payload processor sends its value as
-# "Authorization: Bearer ..." to the guardrails server. The server ignores the incoming
-# Authorization header (it is never forwarded to the models), so the value is not a secret and
-# grants nothing. Access control on this path is the MaaS gateway plus networkpolicy.yaml.
-# The label lets the payload processor read the Secret.
-generatorOptions:
-  disableNameSuffixHash: true
-secretGenerator:
-  - name: topic-moderation-credentials
-    type: Opaque
-    literals:
-      - api-key=not-used-by-the-guardrails-server
-    options:
-      labels:
-        inference.llm-d.ai/ipp-managed: "true"
+# The ExternalProvider credential Secret topic-moderation-credentials holds the token of the
+# maas-gateway-caller service account. It is a real credential, so it is not generated here:
+# create it from topic-moderation-credentials.template.yaml after applying topic-moderation/.
+# Until it exists, the ExternalProvider reports an error and the guarded model does not answer.

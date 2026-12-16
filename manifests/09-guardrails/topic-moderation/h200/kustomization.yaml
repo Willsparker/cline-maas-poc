@@ -4,6 +4,7 @@ namespace: maas-guardrails
 resources:
   - namespace.yaml
   - networkpolicy.yaml
+  - gateway-caller.yaml
   - nemoguardrails.yaml
 # The NemoGuardrails resource references the ConfigMap by name, which kustomize does not
 # rewrite in custom resources: keep the name stable. The operator hashes the ConfigMap content

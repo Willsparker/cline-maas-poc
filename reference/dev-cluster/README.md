@@ -33,7 +33,7 @@ ImageDigestMirrorSet), has no H200 GPUs and no Active Directory, and runs Dev Sp
 | `maas/gateway.yaml` | GatewayClass `openshift-default`, gateway proxy resource options, Gateway `maas-default-gateway` |
 | `maas/postgres.yaml` | PostgreSQL 16 for the MaaS API key store (PVC, Service, Deployment; the Secrets are not exported) |
 | `maas/operator-created.yaml` | Objects the OpenShift AI operator created, for comparison: MaaS Config, MaasTenantConfig, AITenant, the default data science Gateway |
-| `benchmarks/` | NetworkPolicy that lets Eval Hub (namespace `maas-benchmarks`) reach the MaaS PostgreSQL |
+| `benchmarks/` | ObjectBucketClaim for the tokenizer bucket of the benchmarks; NetworkPolicy that let Eval Hub reach the MaaS PostgreSQL (no longer used since the switch to SQLite) |
 
 Which stage manifests from `manifests/` are applied on this cluster, and how the live objects
 differ from them, is listed in [`applied-manifests.md`](applied-manifests.md).
@@ -270,6 +270,11 @@ On 16 December 2026, stages 07 and 08 were applied for the scaling use case:
 3. **Stage 07:** the scheduler configuration was switched between `random` and `intelligent`
    with the overlays while no benchmark ran. `intelligent` is applied again.
 4. **Benchmarks:** the plain GuideLLM Job and Eval Hub jobs, about 80 minutes of load in
-   total. The results are in the READMEs of
+   total.
+5. **Simplified procedure, later the same day:** Eval Hub switched to SQLite (the `evalhub`
+   database, its role and the NetworkPolicy stay in place but are unused), the tokenizer moved
+   to an S3 bucket from `benchmarks/test-data-objectbucketclaim.yaml`, the provider was
+   registered again, and two short jobs ran with thinking on. The report script
+   `scripts/benchmarks/evalhub-report.py` produced the table in the stage 08 README. The results are in the READMEs of
    [stage 07](../../manifests/07-llmd-scaling/README.md#results-on-the-development-cluster) and
    [stage 08](../../manifests/08-evalhub/README.md#results-on-the-development-cluster).

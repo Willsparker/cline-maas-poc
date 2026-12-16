@@ -4,29 +4,29 @@
 #   https://maas.example.com/maas-models/gemma-4-31b-guarded/v1/chat/completions
 # with their own MaaS API key and "model": "gemma-4-31b-guarded". The gateway checks the key,
 # subscription and access policy, then the payload processor (IPP) rewrites "model" to
-# targetModel, sets the path, replaces the user's Authorization header with the credential below
-# and sends the request to the guardrails Service.
+# targetModel, sets the path, replaces the user's Authorization header with the provider
+# credential (the maas-gateway-caller token) and sends the request to the guardrails Route.
 #
 # Uses the inference.opendatahub.io API: in OpenShift AI 3.5 the payload processor resolves only
 # these ExternalModel and ExternalProvider kinds (red-hat-data-services/ai-gateway-payload-processing,
 # branch rhoai-3.5, pkg/plugins/model-provider-resolver/plugin.go), not the older
 # maas.opendatahub.io ExternalModel.
 
-# Creates an ExternalName Service, a ServiceEntry and (with TLS) a DestinationRule named after
-# the provider, in this namespace.
+# Creates an ExternalName Service, a ServiceEntry and a DestinationRule named after the provider,
+# in this namespace.
 apiVersion: inference.opendatahub.io/v1alpha1
 kind: ExternalProvider
 metadata:
   name: topic-moderation
-  annotations:
-    # The guardrails Service listens on plain HTTP, port 80 (operator default without
-    # kube-rbac-proxy). Traffic stays inside the cluster; networkpolicy.yaml in
-    # topic-moderation/ admits only the MaaS gateway pods.
-    inference.opendatahub.io/tls: "false"
-    inference.opendatahub.io/port: "80"
 spec:
   provider: openai
-  endpoint: topic-moderation.maas-guardrails.svc.cluster.local
+  # The Route the TrustyAI operator creates for the guardrails server, not its Service.
+  # In OpenShift AI 3.5.2 the provider controller always generates port 443 with TLS and ignores
+  # the inference.opendatahub.io/port and /tls annotations (observed on a 3.5.2 cluster: the
+  # gateway answered "500 NC cluster_not_found" for a plain-HTTP Service on port 80). The Route
+  # offers TLS on 443 through the default router. Replace apps.example.com with your cluster's
+  # apps domain; check the host with: oc get route topic-moderation -n maas-guardrails
+  endpoint: topic-moderation-maas-guardrails.apps.example.com
   auth:
     type: apikey
     secretRef:
