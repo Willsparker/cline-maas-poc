@@ -8,9 +8,10 @@
 # (../../harm-moderation/l40s/).
 #
 # NOT validated by Red Hat. No ModelCar is published for this model, unlike gemma-4-31b and
-# gpt-oss-120b: build one first (see modelcar/Containerfile) and replace the placeholder uri
-# below. hf:// direct pulls are not used in this repository because the target cluster is
-# air-gapped.
+# gpt-oss-120b. Model files come from S3 instead, the same pattern as
+# ../../../04-models/inkling-2-mini/: see that directory's README.md section "Inkling 2 Mini"
+# for the full rationale. hf:// direct pulls are not used in this repository because the target
+# cluster is air-gapped.
 #
 # Fits on a single GPU: 5B parameters, no tensor parallelism needed. --max-model-len=8192 is
 # generous for a classification prompt plus one chat message; it keeps the KV cache small.
@@ -18,10 +19,17 @@ apiVersion: serving.kserve.io/v1alpha1
 kind: LLMInferenceService
 metadata:
   name: granite-guardian-3-2-5b-l40s
+  annotations:
+    # S3 credentials and endpoint for the storage-initializer init container
+    # (s3-secret-template.yaml). See ../../../04-models/inkling-2-mini/inkling-2-mini.yaml for
+    # the full explanation of this annotation.
+    serving.kserve.io/storageSecretName: granite-guardian-3-2-5b-l40s-s3
 spec:
   model:
     name: granite-guardian-3-2-5b-l40s
-    uri: oci://<mirror-registry>/<org>/modelcar-granite-guardian-3-2-5b@sha256:<digest>
+    # Model files uploaded unchanged from Hugging Face (see README). Keep the trailing slash:
+    # the prefix match is literal.
+    uri: s3://<bucket-name>/models/granite-guardian-3-2-5b/<hf-revision>/
   replicas: 1
   router:
     route: {}

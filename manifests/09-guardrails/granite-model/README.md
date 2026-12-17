@@ -14,7 +14,7 @@ harmless message passes the harm check unchanged.
 
 | Directory | Content | Namespace |
 |---|---|---|
-| `granite-model/l40s/` | `LLMInferenceService` and `MaaSModelRef` for `granite-guardian-3-2-5b-l40s`; ModelCar `Containerfile` (L40S only, no H200 counterpart) | `maas-models` |
+| `granite-model/l40s/` | `LLMInferenceService` and `MaaSModelRef` for `granite-guardian-3-2-5b-l40s`; S3 Secret template (L40S only, no H200 counterpart) | `maas-models` |
 | `../harm-moderation/l40s/` | NeMo Guardrails server wired to call Granite Guardian instead of the self-check rail | `maas-guardrails` |
 
 Granite Guardian is deployed the same way as any other model in this repository (an
@@ -33,16 +33,26 @@ blocks the request on "Yes" or on any error from the call (fails closed).
 `maas-gateway-caller` service account `topic-moderation` creates, rather than creating a second
 one.
 
-No ModelCar is published for Granite Guardian yet, unlike `gemma-4-31b` (see
-`granite-model/l40s/modelcar/Containerfile`), and `granite-guardian-3-2-5b-l40s.yaml` has a
-placeholder `uri` until one is built and pushed to your mirror.
+No ModelCar is published for Granite Guardian yet, unlike `gemma-4-31b`. Following
+`../../04-models/inkling-2-mini/` (see that directory's README.md, section "Inkling 2 Mini"),
+model files come from S3 instead: `spec.model.uri` is an `s3://` prefix, and KServe's
+`storage-initializer` init container downloads it before vLLM starts, using the credentials in
+the Secret named by the `serving.kserve.io/storageSecretName` annotation
+(`granite-model/l40s/s3-secret-template.yaml`). `granite-guardian-3-2-5b-l40s.yaml` has
+placeholder `uri`, bucket and revision values until the files are uploaded.
 
 ## Deploy
 
-Requires `topic-moderation/l40s/` already applied (for the shared service account) and a Granite
-Guardian ModelCar built and pushed (see `granite-model/l40s/modelcar/Containerfile`).
+Requires `topic-moderation/l40s/` already applied (for the shared service account), and the
+Granite Guardian model files uploaded to S3 and the Secret created (see "What is here" above):
 
 ```bash
+hf download ibm-granite/granite-guardian-3.2-5b \
+  --revision <hf-revision> --local-dir granite-guardian-3-2-5b
+rm -rf granite-guardian-3-2-5b/.cache
+aws s3 sync granite-guardian-3-2-5b/ s3://<bucket-name>/models/granite-guardian-3-2-5b/<hf-revision>/ \
+  --endpoint-url https://<s3-endpoint>
+
 oc apply -k manifests/09-guardrails/granite-model/l40s
 oc apply -k manifests/09-guardrails/harm-moderation/l40s
 ```
