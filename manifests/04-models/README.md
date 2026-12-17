@@ -158,15 +158,15 @@ calling, reasoning and a context of up to 1,048,576 tokens. **Not validated by R
 - **Mirror** `docker.io/vllm/vllm-openai@sha256:2bc6605febd23ee04e059289f098f85346c403fb43c674df16279ed1aeb7d9ff`
   (linux/amd64, about 10 GB) with oc-mirror `additionalImages`, and add `docker.io/vllm` to an
   ImageDigestMirrorSet. Push the ModelCar (about 21 GB) to the mirror registry.
-- **GPU driver for CUDA 13.2.** The image is built on CUDA 13.2. Check the CUDA version
-  `nvidia-smi` reports in the driver pod of the NVIDIA GPU Operator:
+- **GPU driver for CUDA 13.2.** The image is built on CUDA 13.2. GPU Feature Discovery labels
+  each GPU node with the driver version and the highest CUDA version it supports:
 
   ```bash
-  oc get pods -n nvidia-gpu-operator -l app=nvidia-driver-daemonset
-  oc exec -n nvidia-gpu-operator <driver-pod> -c nvidia-driver-ctr -- nvidia-smi | head -4
+  oc get nodes -l nvidia.com/gpu.product=NVIDIA-H200 \
+    -L nvidia.com/cuda.driver-version.full,nvidia.com/cuda.runtime-version.full
   ```
 
-  If it shows less than 13.2, upgrade the driver through the ClusterPolicy, or try the CUDA
+  If the CUDA version is below 13.2, upgrade the driver through the ClusterPolicy, or try the CUDA
   forward compatibility libraries in the image by adding `VLLM_ENABLE_CUDA_COMPATIBILITY=1` to
   `env` (data center GPUs only; to test).
 - **Stage 05.** Apply `05-subscriptions/h200-inkling-2-mini/` so the model has an access policy
