@@ -9,6 +9,7 @@
 | `h200/` | gpt-oss-120b (`gpt-oss-120b`) | H200 | 1 x 1 | 131072 | Red Hat validated configuration |
 | `l40s/gemma-4-31b/` | Gemma 4 31B FP8-dynamic (`gemma-4-31b-l40s`) | L40S | 2 x 2 (TP 2) | 65536 | Not validated by Red Hat; runs on the development cluster (see below) |
 | `l40s/gpt-oss-120b/` | gpt-oss-120b (`gpt-oss-120b-l40s`) | L40S | 1 x 4 (TP 4) | 131072 | Not validated, to test |
+| `inkling-2-mini/` | Inkling 2 Mini, NVFP4/MXFP8 (`inkling-2-mini`) | H200 | 1 x 1 | 262144 | Not validated by Red Hat; upstream vLLM 0.35.0 image, to test (see [Inkling 2 Mini](#inkling-2-mini)) |
 
 The name in brackets is the model name clients send. Each L40S directory needs four L40S GPUs,
 so on a single 4x L40S node deploy one of them at a time.
@@ -35,7 +36,8 @@ the scheduler configuration reference, but KServe keeps the last configuration. 
 
 Versions: OpenShift AI 3.5.2 with the vLLM image referenced by the operator (Red Hat AI
 Inference 3.5, vLLM 0.24.0). The manifests do not set `image`, so the operator's mirrored
-image is used.
+image is used. The exception is `inkling-2-mini/`, which needs a newer vLLM (see
+[Inkling 2 Mini](#inkling-2-mini)).
 
 ## Prerequisites
 
@@ -122,6 +124,87 @@ reference the model (stage 05).
 | 8 | Startup time and memory on L40S; output correctness at TP 4 over PCIe | L40S | pods ready within the startup probe budget; coherent output (Gemma at TP 2: observed; gpt-oss at TP 4: to test) |
 | 9 | Decode speed on L40S (Triton attention for Gemma 4, Marlin MXFP4 for gpt-oss) | L40S | measured with GuideLLM in stage 08 |
 | 10 | `--kv-cache-dtype=fp8` to double the KV cache | optional | accuracy unchanged on the test prompts |
+
+## Inkling 2 Mini
+
+`inkling-2-mini/` deploys [RedHatAI/Inkling-2-Mini](https://huggingface.co/RedHatAI/Inkling-2-Mini)
+on one H200 and registers it with MaaS as `inkling-2-mini`. It is a multimodal looped MoE
+model (26.4B parameters, 3.4B active, about 20 GB of mixed NVFP4 and MXFP8 weights) with tool
+calling, reasoning and a context of up to 1,048,576 tokens. **Not validated by Red Hat.**
+
+### Why it differs from the other manifests
+
+- **vLLM 0.35.0, upstream image.** The Inkling 2 architecture, its renderer, the `inkling`
+  tool and reasoning parsers and the DSpark speculator first ship in vLLM 0.35.0. The
+  OpenShift AI 3.5.2 image has vLLM 0.24.0, so the manifest sets `image` to the community image
+  `docker.io/vllm/vllm-openai:v0.35.0` by digest. Red Hat does not support this image.
+  Source: `vllm-project/vllm`, tag `v0.35.0` (commit `4cc0dd4c`),
+  `vllm/model_executor/models/registry.py`, `vllm/models/inkling2/`.
+- **The preset still applies.** `kserve-config-llm-template` starts `vllm serve /mnt/models`
+  through `/bin/bash -c`, not through the image entry point, and adds TLS, port and model names.
+  The flags it adds (`--enable-ssl-refresh`, `--disable-access-log-for-endpoints`,
+  `--shutdown-timeout`) exist in vLLM 0.35.0. The llm-d scheduler reads the same
+  `vllm:` metrics. Source: `red-hat-data-services/kserve`, commit `ca4a57f8`,
+  `config/llmisvcconfig/config-llm-template.yaml`.
+- **Self-built ModelCar.** We found no published ModelCar for this model. Build one from
+  `modelcar/Containerfile`, which pins the Hugging Face revision, and put the digest in
+  `spec.model.uri`.
+- **NVFP4 on Hopper.** NVFP4 is a Blackwell format. On H200, vLLM 0.35.0 runs the experts with
+  BF16 activations and NVFP4 or MXFP8 weights (`vllm/models/inkling2/nvidia/ops/moe_sm90.py`).
+  The vLLM recipe lists H200 as verified.
+
+### Prerequisites in addition to the ones above
+
+- **Mirror** `docker.io/vllm/vllm-openai@sha256:2bc6605febd23ee04e059289f098f85346c403fb43c674df16279ed1aeb7d9ff`
+  (linux/amd64, about 10 GB) with oc-mirror `additionalImages`, and add `docker.io/vllm` to an
+  ImageDigestMirrorSet. Push the ModelCar (about 21 GB) to the mirror registry.
+- **GPU driver for CUDA 13.2.** The image is built on CUDA 13.2. Check the CUDA version
+  `nvidia-smi` reports in the driver pod of the NVIDIA GPU Operator:
+
+  ```bash
+  oc get pods -n nvidia-gpu-operator -l app=nvidia-driver-daemonset
+  oc exec -n nvidia-gpu-operator <driver-pod> -c nvidia-driver-ctr -- nvidia-smi | head -4
+  ```
+
+  If it shows less than 13.2, upgrade the driver through the ClusterPolicy, or try the CUDA
+  forward compatibility libraries in the image by adding `VLLM_ENABLE_CUDA_COMPATIBILITY=1` to
+  `env` (data center GPUs only; to test).
+- **Stage 05.** Apply `05-subscriptions/h200-inkling-2-mini/` so the model has an access policy
+  and a subscription; without them the `MaaSModelRef` does not become `Ready`.
+
+### Apply and check
+
+```bash
+oc kustomize manifests/04-models/inkling-2-mini
+oc apply -k manifests/04-models/inkling-2-mini
+oc apply -k manifests/05-subscriptions/h200-inkling-2-mini
+
+oc get llminferenceservice,maasmodelref inkling-2-mini -n maas-models
+oc logs -n maas-models <pod> -c main | grep -iE 'vllm version|tokenizer_mode|dspark|max_model_len|KV cache'
+```
+
+### Client notes
+
+- Reasoning is on by default (effort 0.9, the same as `high`). A request sets it with
+  `reasoning_effort`: `none`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max`. Even
+  `none` does not turn reasoning off completely (model card). Source: vLLM v0.35.0,
+  `vllm/renderers/inkling.py`, `vllm/renderers/params.py`.
+- The model card reports long reasoning loops, especially when debugging code. Set a maximum
+  output and a limit on agent turns in clients.
+- `tool_choice: "required"` and a named tool choice fall back to `auto` with this parser.
+
+### To test
+
+| # | Test | Expected result |
+|---|---|---|
+| 1 | Pod starts with the upstream image under the `restricted-v2` SCC (random UID, `HOME=/home`) | `Ready` within the 30-minute startup budget; no permission errors for caches |
+| 2 | Startup log | vLLM 0.35.0, `tokenizer_mode='inkling'`, Hopper expert kernels, DSpark drafter loaded |
+| 3 | KV cache size at `--max-model-len=262144` | several full-length sessions fit; adjust the length if not |
+| 4 | DSpark acceptance rate with real agent prompts (`vllm:spec_decode_*` metrics) | clearly above zero; otherwise remove `--speculative-config` |
+| 5 | Streamed chat completion with `stream_options.include_usage` through MaaS | final chunk contains `usage`; token limits apply |
+| 6 | Tool calling and multi-step tool use, streamed and not streamed | valid `tool_calls`; reasoning in the `reasoning` field |
+| 7 | Image input through the chat completions API | answer refers to the image content |
+| 8 | Decode speed and latency with GuideLLM (stage 08) | baseline numbers for comparison with the other models |
 
 ## Optional: distributed tracing
 

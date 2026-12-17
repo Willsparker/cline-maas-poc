@@ -1,0 +1,18 @@
+# ModelCar for Inkling 2 Mini. Build on a connected host, push to the mirror registry.
+#
+#   hf download RedHatAI/Inkling-2-Mini \
+#     --revision f98b94b6845acc56d7070b2f0536de90d035affa --local-dir models
+#   rm -rf models/.cache    # Hugging Face download metadata, not needed at runtime
+#   podman build --platform linux/amd64 -t <mirror-registry>/<org>/modelcar-inkling-2-mini:f98b94b6 .
+#   podman push --digestfile digest <mirror-registry>/<org>/modelcar-inkling-2-mini:f98b94b6
+#
+# The KServe ModelCar sidecar runs `sh -c "ln -sf /proc/$$/root/models ... && sleep infinity"`,
+# so the base image needs a shell and coreutils: ubi-minimal, not ubi-micro.
+# Source: red-hat-data-services/kserve, commit ca4a57f8, pkg/utils/storage.go.
+
+# ubi9/ubi-minimal 9.9, linux/amd64 manifest by digest.
+FROM registry.access.redhat.com/ubi9/ubi-minimal@sha256:2a316035c5555b17bf7f45053e49a13ce922e51cbf38ffb9e9853ecef14ec982
+
+COPY --chown=1001:0 models/ /models/
+
+USER 1001

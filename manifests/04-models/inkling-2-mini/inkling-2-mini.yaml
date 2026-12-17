@@ -1,0 +1,109 @@
+# Inkling 2 Mini (RedHatAI/Inkling-2-Mini), on 1x NVIDIA H200.
+# NOT validated by Red Hat. Upstream vLLM image, self-built ModelCar. See README.md, section
+# "Inkling 2 Mini", for the prerequisites and the open tests.
+#
+# Model: multimodal (text and image in, text out) looped MoE transformer, 26.4B parameters,
+# 3.4B active (about 5.4B effective per token, because the middle 12 layers run three times).
+# Mixed NVFP4 and MXFP8 weights, about 20 GB. Context up to 1,048,576 tokens.
+#
+# Needs vLLM 0.35.0 or newer: the Inkling 2 architecture (Inkling2LoopForConditionalGeneration),
+# the inkling renderer, parsers and the DSpark speculator are not in the vLLM 0.24.0 image that
+# OpenShift AI 3.5.2 ships. Source: vllm-project/vllm, tag v0.35.0 (commit 4cc0dd4c),
+# vllm/model_executor/models/registry.py, vllm/models/inkling2/.
+#
+# The preset kserve-config-llm-template already sets the model path, --served-model-name,
+# --port 8000, TLS and --tensor-parallel-size. The args below are appended to that command.
+# Do not override `command`: the preset runs `vllm serve` through /bin/bash, which works with
+# the upstream image as well.
+apiVersion: serving.kserve.io/v1alpha1
+kind: LLMInferenceService
+metadata:
+  name: inkling-2-mini
+spec:
+  model:
+    name: inkling-2-mini
+    # Self-built ModelCar (see modelcar/Containerfile), pushed to the mirror registry.
+    # Replace the placeholder with the image digest.
+    uri: oci://<mirror-registry>/<org>/modelcar-inkling-2-mini@sha256:<digest>
+  replicas: 1
+  router:
+    route: {}
+    gateway:
+      refs:
+        - name: maas-default-gateway
+          namespace: openshift-ingress
+    scheduler: {}
+  template:
+    nodeSelector:
+      # Check the value with: oc get nodes -L nvidia.com/gpu.product
+      nvidia.com/gpu.product: NVIDIA-H200
+    tolerations:
+      - key: nvidia.com/gpu
+        operator: Exists
+        effect: NoSchedule
+    containers:
+      - name: main
+        # Upstream community image vllm/vllm-openai:v0.35.0, linux/amd64 manifest by digest.
+        # Not a Red Hat image and not supported by Red Hat. Mirror it with oc-mirror
+        # (additionalImages) and add an ImageDigestMirrorSet entry for docker.io/vllm.
+        # The image is built on CUDA 13.2: the GPU driver must support CUDA 13.2 (see README).
+        image: docker.io/vllm/vllm-openai@sha256:2bc6605febd23ee04e059289f098f85346c403fb43c674df16279ed1aeb7d9ff
+        env:
+          # All files are in the ModelCar; fail fast instead of waiting for Hugging Face.
+          - name: HF_HUB_OFFLINE
+            value: "1"
+          # The upstream image reports usage statistics to the vLLM project by default.
+          - name: VLLM_NO_USAGE_STATS
+            value: "1"
+          - name: DO_NOT_TRACK
+            value: "1"
+        args:
+          # The model supports 1,048,576 tokens. 262,144 is the vLLM recipe's cap for an 80 GB
+          # GPU and leaves room for several long agent sessions on one H200. To test: KV cache
+          # size in the startup log; raise towards 1,048,576 if fewer, longer sessions suit
+          # the workload better.
+          - --max-model-len=262144
+          - --gpu-memory-utilization=0.90
+          # Starting points for an agentic workload; tune with GuideLLM.
+          - --max-num-seqs=256
+          - --max-num-batched-tokens=8192
+          - --enable-prefix-caching
+          # Tool calling and reasoning (vLLM v0.35.0: vllm/tool_parsers/__init__.py,
+          # vllm/reasoning/__init__.py). The inkling tokenizer mode, which renders the chat
+          # natively, is selected automatically for this architecture.
+          # tool_choice "required" and named tool choice fall back to auto in this parser.
+          - --enable-auto-tool-choice
+          - --tool-call-parser=inkling
+          - --reasoning-parser=inkling
+          # Speculative decoding with the DSpark drafter shipped in the checkpoint
+          # (mtp.safetensors), as in the vLLM recipe for Inkling 2 Mini. To test on H200:
+          # startup and acceptance rate with real prompts. Remove this line if startup fails.
+          - --speculative-config='{"method":"dspark","num_speculative_tokens":7,"draft_sample_method":"probabilistic"}'
+        resources:
+          # Same as Gemma 4 31B on H200, which has larger weights.
+          requests:
+            cpu: "8"
+            memory: 64Gi
+            nvidia.com/gpu: "1"
+          limits:
+            cpu: "16"
+            memory: 96Gi
+            nvidia.com/gpu: "1"
+        # The preset allows 10 minutes (60 x 10 s). Allow 30 minutes for the first start
+        # (torch.compile and CUDA graph capture for target and drafter). Image pulls happen
+        # before this.
+        startupProbe:
+          failureThreshold: 180
+          periodSeconds: 10
+---
+apiVersion: maas.opendatahub.io/v1alpha1
+kind: MaaSModelRef
+metadata:
+  name: inkling-2-mini
+  annotations:
+    openshift.io/display-name: Inkling 2 Mini
+    openshift.io/description: Inkling 2 Mini (MoE, NVFP4/MXFP8), text and image input, tool calling and reasoning, 256k context
+spec:
+  modelRef:
+    kind: LLMInferenceService
+    name: inkling-2-mini

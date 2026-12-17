@@ -17,6 +17,7 @@ Who may call which model, and with how many tokens. A user needs both:
 | `h200/` | `gemma-4-31b`, `gpt-oss-120b` |
 | `l40s/` | `gemma-4-31b-l40s` (overlay of `h200/` for a single 4x L40S node) |
 | `h200-l40s/` | `gemma-4-31b`, `gemma-4-31b-l40s` (overlay of `h200/` for `04-models/h200-l40s/`) |
+| `h200-inkling-2-mini/` | `gemma-4-31b`, `gpt-oss-120b`, `inkling-2-mini` (overlay of `h200/` for `04-models/h200/` plus `04-models/inkling-2-mini/`) |
 
 The limits are examples. Size them to the number of users and the GPU capacity.
 
