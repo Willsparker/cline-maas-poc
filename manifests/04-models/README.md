@@ -146,9 +146,13 @@ calling, reasoning and a context of up to 1,048,576 tokens. **Not validated by R
   `--shutdown-timeout`) exist in vLLM 0.35.0. The llm-d scheduler reads the same
   `vllm:` metrics. Source: `red-hat-data-services/kserve`, commit `ca4a57f8`,
   `config/llmisvcconfig/config-llm-template.yaml`.
-- **Self-built ModelCar.** We found no published ModelCar for this model. Build one from
-  `modelcar/Containerfile`, which pins the Hugging Face revision, and put the digest in
-  `spec.model.uri`.
+- **Model files from S3, not from a ModelCar.** `spec.model.uri` is an `s3://` prefix. KServe
+  adds the `storage-initializer` init container, which downloads every object under the prefix
+  to an emptyDir mounted at `/mnt/models`, and then starts vLLM. Credentials and endpoint come
+  from the Secret named in the `serving.kserve.io/storageSecretName` annotation. Every new pod
+  downloads the files again (about 21 GB). Source: `red-hat-data-services/kserve`, commit
+  `ca4a57f8`, `pkg/controller/v1alpha2/llmisvc/workload_storage.go`,
+  `python/storage/kserve_storage/kserve_storage.py`.
 - **NVFP4 on Hopper.** NVFP4 is a Blackwell format. On H200, vLLM 0.35.0 runs the experts with
   BF16 activations and NVFP4 or MXFP8 weights (`vllm/models/inkling2/nvidia/ops/moe_sm90.py`).
   The vLLM recipe lists H200 as verified.
@@ -157,7 +161,24 @@ calling, reasoning and a context of up to 1,048,576 tokens. **Not validated by R
 
 - **Mirror** `docker.io/vllm/vllm-openai@sha256:2bc6605febd23ee04e059289f098f85346c403fb43c674df16279ed1aeb7d9ff`
   (linux/amd64, about 10 GB) with oc-mirror `additionalImages`, and add `docker.io/vllm` to an
-  ImageDigestMirrorSet. Push the ModelCar (about 21 GB) to the mirror registry.
+  ImageDigestMirrorSet.
+- **Model files in S3.** On a connected host, download the pinned revision and upload it
+  unchanged. Move the files into the disconnected network by your approved transfer process.
+
+  ```bash
+  hf download RedHatAI/Inkling-2-Mini \
+    --revision f98b94b6845acc56d7070b2f0536de90d035affa --local-dir inkling-2-mini
+  rm -rf inkling-2-mini/.cache    # Hugging Face download metadata, not needed
+  aws s3 sync inkling-2-mini/ s3://<bucket-name>/models/inkling-2-mini/f98b94b6/ \
+    --endpoint-url https://<s3-endpoint>
+  ```
+
+  Replace `<bucket-name>` in `spec.model.uri` and keep the trailing slash.
+- **S3 Secret.** Create `inkling-2-mini-s3` in `maas-models` from `s3-secret-template.yaml`.
+  If the S3 endpoint uses a private CA, add the CA to DSCInitialization
+  `spec.trustedCABundle.customCABundle`; the operator copies it into the
+  `odh-kserve-custom-ca-bundle` ConfigMap, which the init container mounts.
+- **Disk on the GPU node.** The emptyDir needs about 21 GB of ephemeral storage.
 - **GPU driver for CUDA 13.2.** The image is built on CUDA 13.2. GPU Feature Discovery labels
   each GPU node with the driver version and the highest CUDA version it supports:
 
@@ -197,6 +218,7 @@ oc logs -n maas-models <pod> -c main | grep -iE 'vllm version|tokenizer_mode|dsp
 
 | # | Test | Expected result |
 |---|---|---|
+| 0 | S3 download in the `storage-initializer` init container (`oc logs <pod> -c storage-initializer`) | all files of the revision, including `mtp.safetensors` and `tiktoken/tokenizer.model`, end up in `/mnt/models`; TLS to the endpoint succeeds |
 | 1 | Pod starts with the upstream image under the `restricted-v2` SCC (random UID, `HOME=/home`) | `Ready` within the 30-minute startup budget; no permission errors for caches |
 | 2 | Startup log | vLLM 0.35.0, `tokenizer_mode='inkling'`, Hopper expert kernels, DSpark drafter loaded |
 | 3 | KV cache size at `--max-model-len=262144` | several full-length sessions fit; adjust the length if not |

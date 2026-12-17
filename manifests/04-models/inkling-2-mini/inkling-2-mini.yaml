@@ -1,5 +1,5 @@
 # Inkling 2 Mini (RedHatAI/Inkling-2-Mini), on 1x NVIDIA H200.
-# NOT validated by Red Hat. Upstream vLLM image, self-built ModelCar. See README.md, section
+# NOT validated by Red Hat. Upstream vLLM image, model files from S3. See README.md, section
 # "Inkling 2 Mini", for the prerequisites and the open tests.
 #
 # Model: multimodal (text and image in, text out) looped MoE transformer, 26.4B parameters,
@@ -19,12 +19,21 @@ apiVersion: serving.kserve.io/v1alpha1
 kind: LLMInferenceService
 metadata:
   name: inkling-2-mini
+  annotations:
+    # S3 credentials and endpoint for the storage-initializer init container
+    # (s3-secret-template.yaml). Without this annotation, KServe looks for secrets listed in
+    # the pod's ServiceAccount instead. Source: red-hat-data-services/kserve, commit ca4a57f8,
+    # pkg/credentials/service_account_credentials.go; the annotation name comes from the
+    # inferenceservice-config ConfigMap (storageSecretNameAnnotation).
+    serving.kserve.io/storageSecretName: inkling-2-mini-s3
 spec:
   model:
     name: inkling-2-mini
-    # Self-built ModelCar (see modelcar/Containerfile), pushed to the mirror registry.
-    # Replace the placeholder with the image digest.
-    uri: oci://<mirror-registry>/<org>/modelcar-inkling-2-mini@sha256:<digest>
+    # Model files uploaded unchanged from Hugging Face (see README). The storage-initializer
+    # downloads every object under this prefix to /mnt/models (an emptyDir on the node, about
+    # 21 GB) before vLLM starts. Keep the trailing slash: the prefix match is literal, and
+    # without it a sibling prefix such as .../f98b94b6-old/ would be downloaded as well.
+    uri: s3://<bucket-name>/models/inkling-2-mini/f98b94b6/
   replicas: 1
   router:
     route: {}
@@ -49,7 +58,7 @@ spec:
         # The image is built on CUDA 13.2: the GPU driver must support CUDA 13.2 (see README).
         image: docker.io/vllm/vllm-openai@sha256:2bc6605febd23ee04e059289f098f85346c403fb43c674df16279ed1aeb7d9ff
         env:
-          # All files are in the ModelCar; fail fast instead of waiting for Hugging Face.
+          # All files are in /mnt/models; fail fast instead of waiting for Hugging Face.
           - name: HF_HUB_OFFLINE
             value: "1"
           # The upstream image reports usage statistics to the vLLM project by default.
@@ -90,8 +99,8 @@ spec:
             memory: 96Gi
             nvidia.com/gpu: "1"
         # The preset allows 10 minutes (60 x 10 s). Allow 30 minutes for the first start
-        # (torch.compile and CUDA graph capture for target and drafter). Image pulls happen
-        # before this.
+        # (torch.compile and CUDA graph capture for target and drafter). The image pull and
+        # the S3 download in the init container happen before this.
         startupProbe:
           failureThreshold: 180
           periodSeconds: 10
