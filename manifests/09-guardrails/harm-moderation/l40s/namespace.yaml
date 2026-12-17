@@ -1,0 +1,6 @@
+# Same namespace as topic-moderation/h200/namespace.yaml. Applying both is idempotent: if
+# topic-moderation is already deployed, this is a no-op.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: maas-guardrails

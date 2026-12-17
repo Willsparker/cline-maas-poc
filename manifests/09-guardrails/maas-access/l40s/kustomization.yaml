@@ -1,9 +1,11 @@
 # L40S variant of ../h200 (development cluster, one 4x L40S node).
 # Model lists after ../h200: users [gemma-4-31b, gpt-oss-120b, gemma-4-31b-guarded],
-# guardrails service [gemma-4-31b]. As in stage 05 l40s, only Gemma is kept, with the L40S names:
-# users [gemma-4-31b-l40s, gemma-4-31b-l40s-guarded], guardrails service [gemma-4-31b-l40s].
+# guardrails service [gemma-4-31b]. As in stage 05 l40s, only Gemma is kept, with the L40S names,
+# plus the harm-only guarded model and Granite Guardian, both L40S only:
+#   users [gemma-4-31b-l40s, gemma-4-31b-l40s-guarded, gemma-4-31b-l40s-guarded-harm]
+#   guardrails service [gemma-4-31b-l40s, granite-guardian-3-2-5b-l40s]
 #
-# Apply after guarded-model/l40s.
+# Apply after guarded-model/l40s and granite-model/l40s.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
@@ -28,3 +30,84 @@ patches:
       - op: replace
         path: /spec/modelRefs/0/name
         value: gemma-4-31b-l40s
+  # Granite Guardian: guardrails-service only, same as gemma-4-31b-l40s above. Not added to
+  # coding-assistant-access or any user subscription: end users never call it directly (see
+  # README.md, "Harm filtering with Granite Guardian").
+  - target:
+      kind: MaaSAuthPolicy
+      name: guardrails-access
+    patch: |-
+      - op: add
+        path: /spec/modelRefs/-
+        value:
+          name: granite-guardian-3-2-5b-l40s
+          namespace: maas-models
+  - target:
+      kind: MaaSSubscription
+      name: guardrails-service
+    patch: |-
+      - op: add
+        path: /spec/modelRefs/-
+        value:
+          name: granite-guardian-3-2-5b-l40s
+          namespace: maas-models
+          tokenRateLimits:
+            - limit: 1000000
+              window: 1m
+            - limit: 20000000
+              window: 24h
+  # gemma-4-31b-l40s-guarded-harm: granted to the same groups as the topic-guarded model, so a
+  # user can compare the unguarded, topic-guarded and harm-guarded answers with one API key.
+  - target:
+      kind: MaaSAuthPolicy
+      name: coding-assistant-access
+    patch: |-
+      - op: add
+        path: /spec/modelRefs/-
+        value:
+          name: gemma-4-31b-l40s-guarded-harm
+          namespace: maas-models
+  # tokenRateLimits are required by the CRD. On the guarded model they count nothing (no usage in
+  # the guardrails responses); the guardrails-service subscription limits the real tokens.
+  - target:
+      kind: MaaSSubscription
+      name: admins
+    patch: |-
+      - op: add
+        path: /spec/modelRefs/-
+        value:
+          name: gemma-4-31b-l40s-guarded-harm
+          namespace: maas-models
+          tokenRateLimits:
+            - limit: 2000000
+              window: 1m
+            - limit: 100000000
+              window: 24h
+  - target:
+      kind: MaaSSubscription
+      name: team-a
+    patch: |-
+      - op: add
+        path: /spec/modelRefs/-
+        value:
+          name: gemma-4-31b-l40s-guarded-harm
+          namespace: maas-models
+          tokenRateLimits:
+            - limit: 500000
+              window: 1m
+            - limit: 20000000
+              window: 24h
+  - target:
+      kind: MaaSSubscription
+      name: team-b
+    patch: |-
+      - op: add
+        path: /spec/modelRefs/-
+        value:
+          name: gemma-4-31b-l40s-guarded-harm
+          namespace: maas-models
+          tokenRateLimits:
+            - limit: 200000
+              window: 1m
+            - limit: 5000000
+              window: 24h

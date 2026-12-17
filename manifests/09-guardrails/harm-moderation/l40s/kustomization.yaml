@@ -1,0 +1,17 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: maas-guardrails
+resources:
+  - namespace.yaml
+  - networkpolicy.yaml
+  - nemoguardrails.yaml
+# See topic-moderation/h200/kustomization.yaml: the NemoGuardrails resource references the
+# ConfigMap by name, so keep it stable.
+generatorOptions:
+  disableNameSuffixHash: true
+configMapGenerator:
+  - name: harm-moderation-config
+    files:
+      - config/config.yaml
+      - config/rails.co
+      - config/actions.py

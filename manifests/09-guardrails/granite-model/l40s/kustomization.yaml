@@ -1,0 +1,7 @@
+# Same namespace as the other models (maas-models, created in stage 04): no namespace resource
+# here, only the transformer below.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: maas-models
+resources:
+  - granite-guardian-3-2-5b-l40s.yaml

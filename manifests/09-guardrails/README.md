@@ -43,6 +43,8 @@ gemma-4-31b (llm-d scheduler, vLLM)           gemma-4-31b
 | `topic-moderation/h200/` | Namespace, NemoGuardrails with auth, guardrails configuration, service account `maas-gateway-caller` with its token, NetworkPolicy | `maas-guardrails` |
 | `topic-moderation/l40s/` | Same with `gemma-4-31b-l40s` in `config.yaml` (overlay) | `maas-guardrails` |
 | `test/` | Test messages with expected results, and a script that checks the policy against them | not applied |
+| `granite-model/` | Deploying Granite Guardian and wiring it into NeMo Guardrails for harmful-content filtering. See `granite-model/README.md`. | `maas-models`, `maas-guardrails` |
+| `harm-moderation/l40s/` | NeMo Guardrails server for the harm check: same role as `topic-moderation/`, but the input rail calls Granite Guardian (via a custom action) instead of asking the model to self-check. Reuses `topic-moderation`'s `maas-gateway-caller` service account instead of creating a second one. | `maas-guardrails` |
 
 Status: **tested on the development cluster** (OpenShift AI 3.5.2, L40S overlays, 16 December
 2026). See "Tested on the development cluster" for the results and "To test" for what is open.

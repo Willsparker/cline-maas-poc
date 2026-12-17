@@ -1,0 +1,41 @@
+# NeMo Guardrails server for the harm check, managed by the TrustyAI operator. See
+# ../../topic-moderation/h200/nemoguardrails.yaml for the full rationale for
+# security.opendatahub.io/enable-auth and the NetworkPolicy; identical reasoning here.
+#
+# Reuses the caller identity from topic-moderation instead of creating a second one: the Role
+# topic-moderation-caller (../../topic-moderation/h200/gateway-caller.yaml) grants "get" on every
+# Service in maas-guardrails, not only topic-moderation's, because kube-rbac-proxy ignores the
+# resourceName the operator writes into its own config (same README section). So the existing
+# service account maas-gateway-caller and its token already satisfy this server's proxy too: no
+# new ServiceAccount, Role or RoleBinding here. The ExternalProvider credential Secret for this
+# server (harm-moderation-credentials) holds a copy of the same token; see
+# ../../guarded-model/l40s/harm-moderation-credentials.template.yaml.
+apiVersion: trustyai.opendatahub.io/v1alpha1
+kind: NemoGuardrails
+metadata:
+  name: harm-moderation
+  annotations:
+    security.opendatahub.io/enable-auth: "true"
+spec:
+  replicas: 1
+  nemoConfigs:
+    - name: harm-moderation
+      configMaps:
+        - harm-moderation-config
+      default: true
+  env:
+    # Shared with topic-moderation: one guardrails-service API key for every guardrails server
+    # in this stage.
+    - name: MAAS_API_KEY
+      valueFrom:
+        secretKeyRef:
+          name: maas-api-key
+          key: api-key
+    - name: MAIN_MODEL_ENGINE
+      value: openai
+    # Used by actions.py for the Granite Guardian call; config.yaml only ever sets the base_url
+    # of the main model, so the harm check's MaaS path is built from these instead.
+    - name: MAAS_BASE_URL
+      value: https://maas.example.com
+    - name: GRANITE_GUARDIAN_MODEL
+      value: granite-guardian-3-2-5b-l40s

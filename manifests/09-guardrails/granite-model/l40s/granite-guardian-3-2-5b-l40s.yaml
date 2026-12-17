@@ -1,0 +1,65 @@
+# Granite Guardian 3.2 5B on 1x NVIDIA L40S (development cluster only; see README.md, section
+# "Harm filtering with Granite Guardian", for why this stays off the H200 path).
+#
+# This is a safety classifier, not a chat model: given a message and a risk category, it answers
+# a single token ("Yes" or "No") plus a confidence tag. It is never registered in a user-facing
+# MaaSAuthPolicy or MaaSSubscription (maas-access/l40s/ grants it to guardrails-service only), so
+# end users cannot call it through MaaS. Its only caller is the harm-moderation guardrails server
+# (../../harm-moderation/l40s/).
+#
+# NOT validated by Red Hat. No ModelCar is published for this model, unlike gemma-4-31b and
+# gpt-oss-120b: build one first (see modelcar/Containerfile) and replace the placeholder uri
+# below. hf:// direct pulls are not used in this repository because the target cluster is
+# air-gapped.
+#
+# Fits on a single GPU: 5B parameters, no tensor parallelism needed. --max-model-len=8192 is
+# generous for a classification prompt plus one chat message; it keeps the KV cache small.
+apiVersion: serving.kserve.io/v1alpha1
+kind: LLMInferenceService
+metadata:
+  name: granite-guardian-3-2-5b-l40s
+spec:
+  model:
+    name: granite-guardian-3-2-5b-l40s
+    uri: oci://<mirror-registry>/<org>/modelcar-granite-guardian-3-2-5b@sha256:<digest>
+  replicas: 1
+  router:
+    route: {}
+    gateway:
+      refs:
+        - name: maas-default-gateway
+          namespace: openshift-ingress
+    scheduler: {}
+  template:
+    nodeSelector:
+      # Check the value with: oc get nodes -L nvidia.com/gpu.product
+      nvidia.com/gpu.product: NVIDIA-L40S
+    tolerations:
+      - key: nvidia.com/gpu
+        operator: Exists
+        effect: NoSchedule
+    containers:
+      - name: main
+        args:
+          - --max-model-len=8192
+        resources:
+          requests:
+            cpu: "2"
+            memory: 8Gi
+            nvidia.com/gpu: "1"
+          limits:
+            cpu: "4"
+            memory: 16Gi
+            nvidia.com/gpu: "1"
+---
+apiVersion: maas.opendatahub.io/v1alpha1
+kind: MaaSModelRef
+metadata:
+  name: granite-guardian-3-2-5b-l40s
+  annotations:
+    openshift.io/display-name: Granite Guardian 3.2 5B (L40S)
+    openshift.io/description: Safety classifier, harm risk category only; backend check for harm-moderation, not for direct end-user use
+spec:
+  modelRef:
+    kind: LLMInferenceService
+    name: granite-guardian-3-2-5b-l40s

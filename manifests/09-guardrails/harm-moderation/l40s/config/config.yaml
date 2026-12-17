@@ -1,0 +1,41 @@
+# NeMo Guardrails configuration "harm-moderation" (Colang 1.0).
+# Mounted by the operator at /app/config/harm-moderation.
+#
+# Flow per request (clients call the model gemma-4-31b-l40s-guarded-harm through the MaaS
+# gateway; the gateway checks the API key and subscription, rewrites "model" to
+# gemma-4-31b-l40s and forwards the request here):
+#   1. Input rail "check granite guardian harm" (actions.py, rails.co): a custom action sends
+#      the last user message to Granite Guardian's built-in "harm" risk category. "Yes" blocks
+#      with a fixed refusal. Anything else, or an error from the call, blocks too (see
+#      actions.py: the check fails closed, same as the topic check failing closed if the
+#      guardrails-service key is revoked).
+#   2. Allowed: the request goes unchanged to the main model (passthrough).
+#
+# This server does not run the topic self-check from topic-moderation/: it only screens for
+# harmful content, nothing else. See README.md, "Harm filtering with Granite Guardian", for why
+# the two checks are not combined here.
+#
+# Both the main model call and the Granite Guardian call (actions.py) go back through the MaaS
+# gateway, with the API key in MAAS_API_KEY (Secret maas-api-key, shared with topic-moderation;
+# see ../../topic-moderation/h200/maas-api-key-secret.template.yaml). Going through the gateway
+# keeps llm-d scheduling for the main model, and the guardrails-service subscription counts the
+# real tokens of every call this server makes, including the harm check.
+#
+# Replace maas.example.com with your MaaS gateway hostname. The model name in the path must
+# match the model name. The server takes the model name from the request but keeps the base_url
+# below, so the ExternalModel targetModel (../../guarded-model/l40s/guarded-model-harm.yaml) must
+# be gemma-4-31b-l40s.
+models:
+  - type: main
+    engine: openai
+    model: gemma-4-31b-l40s
+    api_key_env_var: MAAS_API_KEY
+    parameters:
+      base_url: https://maas.example.com/maas-models/gemma-4-31b-l40s/v1
+
+passthrough: true
+
+rails:
+  input:
+    flows:
+      - check granite guardian harm

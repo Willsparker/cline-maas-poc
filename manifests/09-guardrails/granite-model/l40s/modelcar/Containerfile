@@ -1,0 +1,24 @@
+# ModelCar for Granite Guardian 3.2 5B. Build on a connected host, push to the mirror registry.
+# Same pattern as manifests/04-models/inkling-2-mini/modelcar/Containerfile.
+#
+#   hf download ibm-granite/granite-guardian-3.2-5b \
+#     --revision <hf-revision> --local-dir models
+#   rm -rf models/.cache    # Hugging Face download metadata, not needed at runtime
+#   podman build --platform linux/amd64 -t <mirror-registry>/<org>/modelcar-granite-guardian-3-2-5b:<hf-revision> .
+#   podman push --digestfile digest <mirror-registry>/<org>/modelcar-granite-guardian-3-2-5b:<hf-revision>
+#
+# No Red Hat ModelCar is published for this model at the time of writing, unlike gemma-4-31b and
+# gpt-oss-120b (manifests/04-models/). Pin <hf-revision> to a specific commit from
+# https://huggingface.co/ibm-granite/granite-guardian-3.2-5b/commits/main, not a branch name, so
+# the mirrored image does not change under you.
+#
+# The KServe ModelCar sidecar runs `sh -c "ln -sf /proc/$$/root/models ... && sleep infinity"`,
+# so the base image needs a shell and coreutils: ubi-minimal, not ubi-micro.
+# Source: red-hat-data-services/kserve, commit ca4a57f8, pkg/utils/storage.go.
+
+# ubi9/ubi-minimal 9.9, linux/amd64 manifest by digest.
+FROM registry.access.redhat.com/ubi9/ubi-minimal@sha256:2a316035c5555b17bf7f45053e49a13ce922e51cbf38ffb9e9853ecef14ec982
+
+COPY --chown=1001:0 models/ /models/
+
+USER 1001

@@ -1,0 +1,16 @@
+# Colang 1.0. The server entrypoint refuses to start without rails.co in the default
+# configuration, even when config.yaml defines all rails.
+#
+# Do not define "user ..." messages here: with user messages, the server switches from
+# passthrough to intent generation and makes extra model calls.
+# test/check-harm-policy.py (if you add one, see README.md "To test") would detect a refusal by
+# this exact text: keep it on one line.
+
+define flow check granite guardian harm
+  $harm_result = execute check_granite_guardian_harm
+  if $harm_result == "blocked"
+    bot refuse harmful content
+    stop
+
+define bot refuse harmful content
+  "I can't help with that request."
